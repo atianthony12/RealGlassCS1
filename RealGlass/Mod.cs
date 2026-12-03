@@ -67,7 +67,7 @@ namespace RealGlass
             }
         }
 
-        private static void Step(System.Action step, string what)
+        private static void Step(System.Action step, string what, string when = "Mod enabled")
         {
             try
             {
@@ -75,7 +75,7 @@ namespace RealGlass
             }
             catch (System.Exception e)
             {
-                Log.Error("Mod enabled: " + what + " threw; the rest goes on", e);
+                Log.Error(when + ": " + what + " threw; the rest goes on", e);
             }
         }
 
@@ -89,6 +89,12 @@ namespace RealGlass
 
             try
             {
+                // With a city open (the game swapping in an update of the mod, or the mod switched
+                // off in it): the paint and the dirt left in the city's storage, for its next save
+                // and for the copy coming in (Loader.OnCreated). Before anything is taken down.
+                Step(Water.ShorePaintSaveData.HandOver, "handing the painted shores over", "Mod disabled");
+                Step(Glass.DirtSaveData.HandOver, "handing the dirt over", "Mod disabled");
+
                 // First: the controller gives the camera and the water back while the patches are
                 // still in place, and nothing of ours runs on in the city after the mod is off.
                 Loader.Shutdown();

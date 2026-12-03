@@ -71,6 +71,13 @@ namespace RealGlass.Glass
         private bool _loggedDistant;
         private string _lastState = "";
         private float _nextDetail;
+
+        // The camera's place and since when it has not moved (Detailed logging only): the 5 s line reads the cards' gain
+        // back from the GPU -- a 60..115 ms stall at 4K (Real Light's stutter probe, 2026-12-03) -- only on a paused, still view.
+        private Vector3 _stillPos;
+        private Quaternion _stillRot;
+        private float _stillSince;
+        private const float GainStillSeconds = 2f;
         private int _frames;
         private float _frameTime;
         private int _lastNear, _lastLod, _lastFar;
@@ -289,9 +296,11 @@ namespace RealGlass.Glass
 
         private void LateUpdate()
         {
+            FrameSpikes.Mark start = FrameSpikes.Start();
             try
             {
                 Frame();
+                FrameSpikes.End(FrameSpikes.Work.Glass, start);
             }
             catch (Exception e)
             {
@@ -393,17 +402,24 @@ namespace RealGlass.Glass
 
             _wasOn = true;
             GlassDraw.Tiers = Settings.IsInitialised ? Settings.GlassDistance.value : 2;
+            // Each part timed for the frame-spike line (FrameSpikes).
+            FrameSpikes.Mark part = FrameSpikes.Start();
             ProceduralBuildings.Refresh();
+            FrameSpikes.End(FrameSpikes.Work.Procedural, part);
             BindAtlases();
+            part = FrameSpikes.Start();
             _lodGlass.Update(p, _atlasXys, _util);
+            FrameSpikes.End(FrameSpikes.Work.LodGlass, part);
             WatchCamera(camera);
 
             GlassFrame f = ReadFrame(camera);
             int size = Settings.IsInitialised ? Settings.SkyCubePixels : 128;
             int rate = Settings.IsInitialised ? Settings.SkyCubeRate.value : 1;
             float dusk = GlassUniforms.Dusk(f.SunY, p.SkyDusk);
+            part = FrameSpikes.Start();
             _sky.Update(p.SkySource == 0, size, rate, Shader.GetGlobalTexture("_EnvironmentCubemap"), camera.transform.position, p.SkyClouds,
                         true, _util, dusk);
+            FrameSpikes.End(FrameSpikes.Work.Sky, part);
             if (_sky.DrawsClouds != _loggedClouds)
             {
                 _loggedClouds = _sky.DrawsClouds;
@@ -424,9 +440,11 @@ namespace RealGlass.Glass
             f.CloudAlpha = _sky.CloudAlpha;
 
             // The buildings round the view, from above: what a reflection meets off screen.
+            part = FrameSpikes.Start();
             if (p.Neighbours)
                 _heights.Update(_look, Time.realtimeSinceStartup);
             _heights.Map.Bind(p.Neighbours);
+            FrameSpikes.End(FrameSpikes.Work.CityHeights, part);
 
             // The facade cards (a trial): the buildings the walk meets show their own facade -- in the
             // glass, and in the water (whose controller asks FacadeCardsGame.WaterLive). Before the
@@ -434,8 +452,10 @@ namespace RealGlass.Glass
             _cardsOffFor = null;
             if (_cards != null)
             {
+                part = FrameSpikes.Start();
                 _cards.Frame(p, _heights, camera);
                 _heights.CollectStanding = _cards.WantsStanding;
+                FrameSpikes.End(FrameSpikes.Work.FacadeCards, part);
             }
 
             // Each building asset's own glass, on every copy of it (RealGlassAssets.xml over its
@@ -443,9 +463,13 @@ namespace RealGlass.Glass
             // rooms anywhere.
             bool roomsWanted = p.Interiors || PerAsset.AssetRecords.AnyInteriorsOn;
             bool rooms = RoomsReady(roomsWanted) && roomsWanted;
+            part = FrameSpikes.Start();
             _assets.Update(p, rooms);
+            FrameSpikes.End(FrameSpikes.Work.Assets, part);
             // Each asset's windows measured: for its rooms, and for its own threshold (rooms or not).
+            part = FrameSpikes.Start();
             _roomFit.Update(rooms || p.ThresholdAuto, rooms, _util);
+            FrameSpikes.End(FrameSpikes.Work.RoomFits, part);
 
             // Dirt on the panes, the Glass tab's or an asset's own: its textures read the first time
             // any is wanted, kept for the city.
@@ -467,7 +491,9 @@ namespace RealGlass.Glass
                 _loggedRooms = roomsState;
                 Log.Msg("interiors: " + roomsState);
             }
+            part = FrameSpikes.Start();
             bool copied = _screen.Update(camera, _util, p.Finished, _quality.HiZLevels);
+            FrameSpikes.End(FrameSpikes.Work.Screen, part);
             if (!copied)
             {
                 // Without the copy nothing on screen can be reflected: the trace and the mirrored
@@ -484,17 +510,36 @@ namespace RealGlass.Glass
             }
 
             GlassDraw.Active = true;
+            part = FrameSpikes.Start();
             ProceduralBuildings.Draw();
+            FrameSpikes.End(FrameSpikes.Work.Procedural, part);
+            part = FrameSpikes.Start();
             UpdateVehicles();
             UpdateProps();
+            FrameSpikes.End(FrameSpikes.Work.VehiclesProps, part);
+            part = FrameSpikes.Start();
             ProceduralBuildings.DrawProps();
+            FrameSpikes.End(FrameSpikes.Work.Procedural, part);
             _status = "";
             _lastNear = GlassDraw.NearDraws;
             _lastLod = GlassDraw.LodDraws;
             _lastFar = GlassDraw.GroupDraws;
 
+            if (Log.Detailed)
+            {
+                Transform ct = camera.transform;
+                if ((ct.position - _stillPos).sqrMagnitude > 0.01f || Quaternion.Angle(ct.rotation, _stillRot) > 0.1f)
+                {
+                    _stillPos = ct.position;
+                    _stillRot = ct.rotation;
+                    _stillSince = Time.realtimeSinceStartup;
+                }
+            }
+
             if (Log.Detailed && Time.realtimeSinceStartup >= _nextDetail)
             {
+                // Its own part: it may read the cards' gain back from the GPU (GainReadable: paused and still only).
+                part = FrameSpikes.Start();
                 _nextDetail = Time.realtimeSinceStartup + 5f;
                 float ms = _frames > 0 ? 1000f * _frameTime / _frames : 0f;
                 Log.Detail("glass: 5 s: " + GlassDraw.NearDraws / 5 + " near, " + GlassDraw.LodDraws / 5 + " middle, " +
@@ -513,7 +558,7 @@ namespace RealGlass.Glass
                                : "city heights being drawn") : "no city heights") +
                            "; hi-z " + (copied ? _screen.HiZLevels + " levels" : "-") +
                            "; reflection pass " + (_prePass == null ? "none" : (_prePass.Attached ? _prePass.Recorded / 5 + " glass draws a second" : "OFF " + _prePass.Problem)) +
-                           (_cards != null ? "; " + _cards.Describe() : "") +
+                           (_cards != null ? "; " + _cards.Describe(GainReadable()) : "") +
                            "; rooms " + (rooms ? DescribeRooms(p, f) + "; " + _roomFit.Describe() : "off") +
                            "; " + _lodGlass.Describe() +
                            "; vehicles " + (VehicleGlassDraw.Active ? VehicleGlassDraw.Vehicles / 5 + " a second in " + VehicleGlassDraw.Draws / 5 +
@@ -522,6 +567,7 @@ namespace RealGlass.Glass
                                " draws (" + Props.PropGlassDraw.DescribeChosen() + ")" : "off") +
                            "; shaders seen: " + GlassDraw.DescribeShaders());
                 ResetCounters();
+                FrameSpikes.End(FrameSpikes.Work.DetailLine, part);
             }
             else if (!Log.Detailed && _frames >= 300)
             {
@@ -597,6 +643,18 @@ namespace RealGlass.Glass
                     ((_originalDepthMode & DepthTextureMode.Depth) != 0 ? "already made" : "ASKED FOR (was " + _originalDepthMode + ")") +
                     ", " + camera.pixelWidth + "x" + camera.pixelHeight + ", fov " + camera.fieldOfView.ToString("F0") +
                     (camera.actualRenderingPath != RenderingPath.DeferredLighting ? " -- NOT the legacy deferred path the copy is timed for" : ""));
+        }
+
+        /// <summary>
+        /// Whether the 5 s line may read the cards' gain back: a ReadPixels waits for the GPU to finish every
+        /// queued frame (Unity 5.6 has no asynchronous read-back), 60..115 ms at 4K, a hitch every 5 s while
+        /// Detailed logging was on (2026-12-03). Only with the simulation paused and the camera still
+        /// <see cref="GainStillSeconds"/> s, where one late frame shows nothing.
+        /// </summary>
+        private bool GainReadable()
+        {
+            return Singleton<SimulationManager>.exists && Singleton<SimulationManager>.instance.SimulationPaused &&
+                   Time.realtimeSinceStartup - _stillSince >= GainStillSeconds;
         }
 
         private void RestoreCamera()

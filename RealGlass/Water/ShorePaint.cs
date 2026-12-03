@@ -185,11 +185,68 @@ namespace RealGlass.Water
             Log.Msg("water: the damaged painted shores (" + bytes + " bytes) dropped on the player's word; this city can be painted again");
         }
 
+        /// <summary>
+        /// This copy of the mod holds the open city's paint: it loaded the city (OnLoadData), or took
+        /// the city over when it came in with it open (<see cref="OnCreated"/>). Without it the copy
+        /// knows nothing of the city's paint, and a save erased the key ("nothing painted"): a Workshop
+        /// update downloaded mid-city took a player's painted shores out of the next save (until
+        /// 2.0.3). Volatile: set on the simulation thread (OnLoadData) or the main thread, read on the
+        /// simulation thread (OnSaveData).
+        /// </summary>
+        private static volatile bool _loadedHere;
+
+        // This copy's storage, for the hand-over at OnDisabled (Mod) and the take-over at OnCreated.
+        private static ISerializableData _storage;
+
+        /// <summary>The city unloaded (Loader): its saves are no longer ours to write.</summary>
+        public static void Forget()
+        {
+            _loadedHere = false;
+        }
+
+        /// <summary>
+        /// The game swaps the mod with the city open (Loader.OnCreated has the IL): this copy, going,
+        /// leaves its paint in the city's storage -- what the next save would write, and what the new
+        /// copy takes over -- so strokes made since the last save go across too. Main thread, from
+        /// Mod.OnDisabled, before anything is taken down.
+        /// </summary>
+        public static void HandOver()
+        {
+            ISerializableData storage = _storage;
+            if (!_loadedHere || storage == null || ModCopies.StoodDown || GameUpdate.Off)
+                return;
+            Write(storage, "handed over to the copy of the mod coming in");
+        }
+
+        public override void OnCreated(ISerializableData serializedData)
+        {
+            base.OnCreated(serializedData);
+            _storage = serializedData;
+            if (ModCopies.StoodDown || GameUpdate.Off || _loadedHere)
+                return;
+
+            // Came in with a city open: the storage holds the paint as the city loaded it, as it was
+            // last saved, or as the copy before this one handed it over.
+            bool assetEditor;
+            if (Loader.OpenNow(out assetEditor) == null)
+                return;
+            _loadedHere = true;
+            Read(serializedData, "taken over with the city open");
+        }
+
         public override void OnLoadData()
         {
             base.OnLoadData();
             _kept = null;
             _damaged = false;
+
+            // A second copy, off (ModCopies): the running copy loads and saves the paint; this one
+            // touches nothing, or its saves could put back the paint as it was loaded.
+            if (ModCopies.StoodDown)
+                return;
+
+            // First, whatever the reading does: this copy loaded the city.
+            _loadedHere = true;
 
             // Off after a game update (GameUpdate): nothing read, and OnSaveData writes and erases
             // nothing -- the key stays in the save as it came. The game carries every key no
@@ -200,10 +257,17 @@ namespace RealGlass.Water
             if (GameUpdate.Off)
                 return;
 
+            Read(serializableDataManager, "loaded with the city");
+        }
+
+        private static void Read(ISerializableData storage, string how)
+        {
+            _kept = null;
+            _damaged = false;
             byte[] data = null;
             try
             {
-                data = serializableDataManager.LoadData(Key);
+                data = storage.LoadData(Key);
                 string problem;
                 ShorePaintMask mask = ShorePaint.Decode(data, out problem);
                 if (mask == null)
@@ -217,7 +281,7 @@ namespace RealGlass.Water
 
                 ShorePaint.Load(mask);
                 if (data != null)
-                    Log.Msg("water: painted shores loaded with the city (" + mask.TileCount + " tiles of 64 m, " + data.Length + " bytes)");
+                    Log.Msg("water: painted shores " + how + " (" + mask.TileCount + " tiles of 64 m, " + data.Length + " bytes)");
             }
             catch (Exception e)
             {
@@ -232,41 +296,47 @@ namespace RealGlass.Water
         {
             base.OnSaveData();
 
-            // Off after a game update: before the "nothing painted, so erase the key" below, which
-            // would take a player's painted shores out of the save.
-            if (GameUpdate.Off)
+            // Off after a game update, a second copy that stood down, or a copy that does not hold
+            // this city's paint: before the "nothing painted, so erase the key" below, which would
+            // take a player's painted shores out of the save. The key stays as the storage has it.
+            if (GameUpdate.Off || ModCopies.StoodDown || !_loadedHere)
                 return;
 
+            Write(serializableDataManager, "saved with the city");
+        }
+
+        private static void Write(ISerializableData storage, string how)
+        {
             try
             {
                 byte[] kept = _kept;
                 if (kept != null)
                 {
-                    serializableDataManager.SaveData(Key, kept);
-                    Log.Msg("water: painted shores saved back exactly as they were loaded (" + kept.Length + " bytes)");
+                    storage.SaveData(Key, kept);
+                    Log.Msg("water: painted shores " + how + ", exactly as they were loaded (" + kept.Length + " bytes)");
                     return;
                 }
 
                 byte[] data = ShorePaint.Encode();
                 if (data == null)
                 {
-                    foreach (string key in serializableDataManager.EnumerateData())
+                    foreach (string key in storage.EnumerateData())
                     {
                         if (key == Key)
                         {
-                            serializableDataManager.EraseData(Key);
+                            storage.EraseData(Key);
                             break;
                         }
                     }
                     return;
                 }
 
-                serializableDataManager.SaveData(Key, data);
-                Log.Msg("water: painted shores saved with the city (" + data.Length + " bytes)");
+                storage.SaveData(Key, data);
+                Log.Msg("water: painted shores " + how + " (" + data.Length + " bytes)");
             }
             catch (Exception e)
             {
-                Log.Error("water: saving the painted shores threw; the save goes on without them", e);
+                Log.Error("water: writing the painted shores threw (" + how + "); they go on as the storage had them", e);
             }
         }
     }

@@ -5,6 +5,23 @@ the mod's name in the game.
 
 ## 2.0.3 — unreleased
 
+### Added
+
+- The log notes any frame that takes 250 ms or more: whether a garbage collection or a save ran in it,
+  and how long the mod's own work took in it. It helps tell whether a stutter comes from this mod.
+
+### Fixed
+
+- The shore map behind the surf could be rebuilt and uploaded every 5 seconds even when the coast hadn't
+  changed. It's now rebuilt only when the coastline actually changes.
+- When the mod updated while a city was open, it stopped working in that city until you reloaded it
+  (no glass, no panel, no shore painting), and the next save lost your painted shores. It now picks the
+  city back up right away, with your painted shores and dirt as they were.
+- With two copies of the mod enabled, the copy that stays off no longer saves over your painted shores
+  and dirt.
+- With Detailed logging on, the game hitched every 5 seconds while the log read a value back from the
+  graphics card. That value is now read only while the game is paused and the camera is still.
+
 ## 2.0.2 — 2026-11-27
 
 ### Added

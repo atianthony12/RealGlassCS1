@@ -453,8 +453,8 @@ namespace RealGlass.Glass
             FacadeCards.SetLight(toLight, light, RenderSettings.ambientEquatorColor.linear, RenderSettings.ambientSkyColor.linear, lamp);
         }
 
-        /// <summary>The 5 s line's part; the counters restart. Reads the gain back (only while detailed logging is on).</summary>
-        public string Describe()
+        /// <summary>The 5 s line's part; the counters restart. Reads the gain back only when <paramref name="readGain"/> (a GPU stall: GlassController.GainReadable).</summary>
+        public string Describe(bool readGain)
         {
             try
             {
@@ -464,7 +464,8 @@ namespace RealGlass.Glass
                            _bakeMs.ToString("F1") + " ms CPU" + (_bakeFailures > 0 ? " (" + _bakeFailures + " could not be)" : "") +
                            (_gcCount > 0 ? " + " + _gcMs.ToString("F0") + " ms in " + _gcCount + " garbage collection(s) that fell in the cards' window" : "") +
                            ", " + _schedule.Waiting + " waiting, " + _schedule.Failed + " never" + DescribeNoCards() +
-                           "; " + FacadeCardGain.Describe(_gain.Read()) + " of " + (_gain.SamplesX * _gain.SamplesY) + " points";
+                           "; " + (readGain ? FacadeCardGain.Describe(_gain.Read()) + " of " + (_gain.SamplesX * _gain.SamplesY) + " points"
+                                     : "gain not read (a GPU read-back stalls the frame: read only with the game paused and the camera still 2 s)");
                 _bakes = _bakeFailures = 0;
                 _bakeMs = 0.0;
                 _gcCount = 0;

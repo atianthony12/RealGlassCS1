@@ -218,9 +218,11 @@ namespace RealGlass.Water
                 return;
             }
 
+            FrameSpikes.Mark start = FrameSpikes.Start();
             try
             {
                 Frame();
+                FrameSpikes.End(FrameSpikes.Work.Water, start);
             }
             catch (Exception e)
             {

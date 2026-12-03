@@ -115,23 +115,69 @@ namespace RealGlass.Glass
 
         private const byte Version = 1;
 
+        // As ShorePaintSaveData's: this copy holds the open city's dirt (it loaded the city, or took
+        // it over when it came in with it open); the storage, for the hand-over and the take-over.
+        private static volatile bool _loadedHere;
+        private static ISerializableData _storage;
+
+        /// <summary>The city unloaded (Loader).</summary>
+        public static void Forget()
+        {
+            _loadedHere = false;
+        }
+
+        /// <summary>The mod swapped with the city open: this copy, going, leaves the dirt in the city's storage for the next (Mod.OnDisabled).</summary>
+        public static void HandOver()
+        {
+            ISerializableData storage = _storage;
+            if (!_loadedHere || storage == null || ModCopies.StoodDown || GameUpdate.Off)
+                return;
+            Write(storage);
+        }
+
+        public override void OnCreated(ISerializableData serializedData)
+        {
+            base.OnCreated(serializedData);
+            _storage = serializedData;
+            if (ModCopies.StoodDown || GameUpdate.Off || _loadedHere)
+                return;
+
+            // Came in with a city open (Loader.OnCreated has the IL): the storage holds the dirt as
+            // loaded, last saved, or handed over by the copy before.
+            bool assetEditor;
+            if (Loader.OpenNow(out assetEditor) == null)
+                return;
+            _loadedHere = true;
+            Read(serializedData, "taken over with the city open");
+        }
+
         public override void OnLoadData()
         {
             base.OnLoadData();
+
+            // A second copy, off (ModCopies): the running copy loads and saves the dirt.
+            if (ModCopies.StoodDown)
+                return;
+            _loadedHere = true;
 
             // Off after a game update (GameUpdate): nothing read; the key stays in the save as it is
             // (ShorePaintSaveData.OnLoadData has the IL: the game carries a key no extension writes).
             if (GameUpdate.Off)
                 return;
 
+            Read(serializableDataManager, "saved with the city");
+        }
+
+        private static void Read(ISerializableData storage, string how)
+        {
             try
             {
-                byte[] data = serializableDataManager.LoadData(Key);
+                byte[] data = storage.LoadData(Key);
                 if (data != null && data.Length >= 5 && data[0] == Version)
                 {
                     float level = BitConverter.ToSingle(data, 1);
                     DirtWeather.Load(level >= 0f && level <= 1f ? level : (float?)null);
-                    Log.Msg("dirt: built up " + Mathf.RoundToInt(DirtWeather.Level * 100f) + "% (saved with the city)");
+                    Log.Msg("dirt: built up " + Mathf.RoundToInt(DirtWeather.Level * 100f) + "% (" + how + ")");
                 }
                 else
                 {
@@ -148,9 +194,14 @@ namespace RealGlass.Glass
         public override void OnSaveData()
         {
             base.OnSaveData();
-            if (GameUpdate.Off)
-                return;   // the loaded key goes back into the save untouched
+            if (GameUpdate.Off || ModCopies.StoodDown || !_loadedHere)
+                return;   // the key goes back into the save as the storage has it
 
+            Write(serializableDataManager);
+        }
+
+        private static void Write(ISerializableData storage)
+        {
             try
             {
                 if (!DirtWeather.Known)
@@ -159,7 +210,7 @@ namespace RealGlass.Glass
                 var data = new byte[5];
                 data[0] = Version;
                 Buffer.BlockCopy(BitConverter.GetBytes(DirtWeather.Level), 0, data, 1, 4);
-                serializableDataManager.SaveData(Key, data);
+                storage.SaveData(Key, data);
             }
             catch (Exception e)
             {

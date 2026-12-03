@@ -1209,7 +1209,7 @@ foreach ($seed in 1, 2, 3) {
     $h = [ShoreTest]::Coast($n, $seed, 0.5)
     $h2 = if ($seed -eq 2) { [ShoreTest]::Coast($n, 9, 0.4) } else { $null }
     $sd = [Activator]::CreateInstance($shore, @([int]$n, [single]16))
-    $sd.Build($h, $h2, [single](1.0 / 64.0), [single]40)
+    [void]$sd.Build($h, $h2, [single](1.0 / 64.0), [single]40)
     $want = [ShoreTest]::Brute($h, $h2, $n, 16, (1.0 / 64.0), 40, $shore::Factor, $shore::Step, $shore::Zero)
     for ($k = 0; $k -lt $want.Length; $k++) {
         $d = [Math]::Abs([int]$sd.Map[$k] - [int]$want[$k])
@@ -1225,7 +1225,7 @@ Check "  the coasts have both sea and land, the map both signs" (($sea -gt 500) 
 $n = 81; $h = New-Object 'uint16[]' ($n * $n)
 for ($j = 0; $j -lt $n; $j++) { for ($i = 0; $i -lt $n; $i++) { $h[$j * $n + $i] = if ($i -lt 50 -and $j -lt 50) { 50 * 64 } else { 26 * 64 } } }
 $sd = [Activator]::CreateInstance($shore, @([int]$n, [single]16))
-$sd.Build($h, $null, [single](1.0 / 64.0), [single]40)
+$first = $sd.Build($h, $null, [single](1.0 / 64.0), [single]40)
 $side = $sd.Side
 Check "  a map of 81 points a side: 161 samples, 8 m apart" ("{0} {1}" -f $side, $sd.Spacing) "161 8"
 Check "  far out at sea 255, deep inland 0" ("{0} {1}" -f $sd.Map[($side - 1) * $side + $side - 1], $sd.Map[0]) "255 0"
@@ -1234,6 +1234,20 @@ Check "  far out at sea 255, deep inland 0" ("{0} {1}" -f $sd.Map[($side - 1) * 
 $row = 40 * $side
 $a = @(); foreach ($i in 97, 98, 99, 100, 101) { $a += $shore::Metres($sd.Map[$row + $i]) }
 Check "  across the coast: 12 m and 4 m in, 4, 12, 20 m out (steps of 2 m)" ($a -join " ") "-12 -4 4 12 20"
+# Built again only when the land and the sea moved (the game's terrain changes all the time away from
+# the water: a building levelling its lot): the same heights, the land raised inland and the sea's
+# level a millimetre off keep the map; a point of the coast sunk under the sea builds it anew.
+$kept = [byte[]]$sd.Map.Clone()
+$same = $sd.Build($h, $null, [single](1.0 / 64.0), [single]40)
+$h[10 * $n + 10] = 60 * 64
+$inland = $sd.Build($h, $null, [single](1.0 / 64.0), [single]40.001)
+$unchanged = 0; for ($k = 0; $k -lt $kept.Length; $k++) { if ($sd.Map[$k] -eq $kept[$k]) { $unchanged++ } }
+Check "  first build True; again, raised inland, sea level 1 mm off: False, the map as it was" ("{0} {1} {2} {3}" -f $first, $same, $inland, ($unchanged -eq $kept.Length)) "True False False True"
+$h[20 * $n + 49] = 26 * 64
+$sunk = $sd.Build($h, $null, [single](1.0 / 64.0), [single]40)
+$want = [ShoreTest]::Brute($h, $null, $n, 16, (1.0 / 64.0), 40, $shore::Factor, $shore::Step, $shore::Zero)
+$off = 0; for ($k = 0; $k -lt $want.Length; $k++) { if ($sd.Map[$k] -ne $want[$k]) { $off++ } }
+Check "  a coast point sunk: True, and every sample as the definition's" ("{0} {1} {2}" -f $sunk, $off, ($sd.Map[$row + 98] -ne $kept[$row + 98])) "True 0 True"
 $scale = 0.0; $offset = 0.0
 $game = [Activator]::CreateInstance($shore, @([int]1081, [single]16))
 $game.Mapping([single]-8640, [ref]$scale, [ref]$offset)

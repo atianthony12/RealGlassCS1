@@ -39,6 +39,98 @@ namespace RealGlass
             if (where == null)
                 return;
 
+            Begin(where, mode == LoadMode.NewAsset || mode == LoadMode.LoadAsset);
+        }
+
+        /// <summary>
+        /// A copy of the mod that came in with a city open picks it up as a load would. The game swaps
+        /// a mod's assembly when its files change (a Workshop update downloaded while playing, a new
+        /// build in Addons\Mods; IL of PluginManager.AddPlugins, 2026-12-01): the old copy gets
+        /// OnDisabled (which takes everything down), the new one OnEnabled, then every extension of
+        /// it OnCreated (LoadingWrapper / SerializableDataWrapper on eventPluginsChanged) -- never
+        /// OnLevelLoaded or OnLoadData. Until 2.0.3 nothing of the mod ran again until the city was
+        /// reloaded: no glass, no panel, no shore painting. Both wrappers live from the game's start,
+        /// so this also runs at the main menu and when the game starts: <see cref="OpenNow"/> tells.
+        /// </summary>
+        public override void OnCreated(ILoading loading)
+        {
+            base.OnCreated(loading);
+            if (ModCopies.StoodDown || GameUpdate.Off || _root != null)
+                return;
+
+            bool assetEditor;
+            string where = OpenNow(out assetEditor);
+            if (where == null)
+                return;
+
+            Log.Msg("the mod came in with " + where + " open (an update of it, or another build): starting as a load would");
+            try
+            {
+                Begin(where, assetEditor);
+            }
+            catch (System.Exception e)
+            {
+                Log.Error("starting in the open " + where + " threw; the mod runs again once it is loaded anew", e);
+            }
+        }
+
+        private static bool _openNowWarned;
+
+        /// <summary>
+        /// Where the glass would run, when a city or an editor of ours is open and loaded right now;
+        /// null at the main menu, while loading, and in the map or theme editors.
+        /// </summary>
+        internal static string OpenNow(out bool assetEditor)
+        {
+            assetEditor = false;
+            try
+            {
+                return OpenNowGame(out assetEditor);
+            }
+            catch (System.Exception e)
+            {
+                // A member a game update took away, or called where the game's objects cannot be
+                // read: as if nothing were open, said once.
+                if (!_openNowWarned)
+                {
+                    _openNowWarned = true;
+                    Log.Warn("could not tell whether a city is open (" + e.GetType().Name + ": " + e.Message + "); taken as none");
+                }
+                return null;
+            }
+        }
+
+        // Apart from OpenNow: a game member missing fails as this method is compiled, inside OpenNow's try.
+        private static string OpenNowGame(out bool assetEditor)
+        {
+            assetEditor = false;
+            if (!ColossalFramework.Singleton<LoadingManager>.exists || !ColossalFramework.Singleton<ToolManager>.exists)
+                return null;
+            LoadingManager loading = ColossalFramework.Singleton<LoadingManager>.instance;
+            if (!loading.m_loadingComplete || loading.m_currentlyLoading)
+                return null;
+
+            // The scene's own objects: destroyed (Unity's null) at the main menu.
+            ToolController tools = ColossalFramework.Singleton<ToolManager>.instance.m_properties;
+            if (tools == null || Object.FindObjectOfType<CameraController>() == null)
+                return null;
+
+            ItemClass.Availability mode = tools.m_mode;
+            if ((mode & ItemClass.Availability.AssetEditor) != 0)
+            {
+                assetEditor = true;
+                return "the asset editor";
+            }
+            if ((mode & ItemClass.Availability.ScenarioEditor) != 0)
+                return "the scenario editor";
+            if ((mode & ItemClass.Availability.Game) != 0)
+                return "a city";
+            return null;
+        }
+
+        /// <summary>The controller started in a city or editor that is loaded (its prefabs ready).</summary>
+        private static void Begin(string where, bool assetEditor)
+        {
             // Switched off after a game update (GameUpdate): nothing runs -- no controller, glass,
             // water, panel, button or keys. The pop-up said it at the main menu.
             if (GameUpdate.Off)
@@ -55,7 +147,7 @@ namespace RealGlass
 
             // The asset editor is the creators' (PerAsset.CreatorAsset): the creator window, the glass
             // of the building being made. A city reads its assets' creators' glass afresh.
-            PerAsset.CreatorAsset.Enter(mode == LoadMode.NewAsset || mode == LoadMode.LoadAsset);
+            PerAsset.CreatorAsset.Enter(assetEditor);
             PerAsset.CreatorDefinitions.Clear();
             InLevel = true;
 
@@ -75,6 +167,9 @@ namespace RealGlass
         public override void OnLevelUnloading()
         {
             base.OnLevelUnloading();
+            // First: a save running now then writes nothing of ours (the city is leaving).
+            Water.ShorePaintSaveData.Forget();
+            Glass.DirtSaveData.Forget();
             Shutdown();
         }
 

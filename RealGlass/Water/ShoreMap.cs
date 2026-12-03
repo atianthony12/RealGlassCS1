@@ -13,7 +13,9 @@ namespace RealGlass.Water
     /// <remarks>
     /// - WHEN: looked at every <see cref="CheckEvery"/> s while the foam shows -- the worker hashes both
     ///   height sets (FinalHeights, BlockHeightTargets: what the water's own shader takes the terrain
-    ///   from) with the sea's level, and builds only when that changed. Nothing of the game is patched,
+    ///   from) with the sea's level; when that changed, it maps the land and the sea again and builds
+    ///   only when they moved (2026-12-01: hashing alone rebuilt and uploaded the map every 5 s in the
+    ///   author's city, the coast the same each time; which heights changed was not looked into). Nothing of the game is patched,
     ///   so every way the terrain changes (landscaping, roads, other mods) is seen. The arrays are read
     ///   while the simulation may be writing them: a map half old is mended at the next look.
     /// - Until the first map is up (and if one cannot be built) the shader measures the distance as it
@@ -44,6 +46,8 @@ namespace RealGlass.Water
         private bool _hasBuilt;
         private long _readyMs;
         private float _readySea;
+        private int _kept, _keptLogged;
+        private long _keptMs;
         private string _error;
         private bool _warned;
 
@@ -68,6 +72,16 @@ namespace RealGlass.Water
         /// <summary>Each frame the foam shows: a finished map up to the GPU; every few seconds, a look for changes.</summary>
         public void Update(TerrainManager terrain, float seaLevel)
         {
+            // A map built and then let go (Destroy): up again from the worker's last one, which a build
+            // that kept the coast never touches (the next build would keep it and upload nothing).
+            if (_texture == null)
+            {
+                lock (_lock)
+                {
+                    if (_hasBuilt && !_building && _distance != null)
+                        _ready = true;
+                }
+            }
             TakeReady();
             float now = Time.realtimeSinceStartup;
             if (now - _checkedAt < CheckEvery)
@@ -118,14 +132,24 @@ namespace RealGlass.Water
                 }
 
                 Stopwatch watch = Stopwatch.StartNew();
-                distance.Build(job.Heights, job.Heights2, Unit, job.SeaLevel);
+                // False: the heights changed but the land and the sea lie where they did: the map up
+                // already stands, nothing to upload.
+                bool built = distance.Build(job.Heights, job.Heights2, Unit, job.SeaLevel);
                 lock (_lock)
                 {
                     _builtHash = hash;
                     _hasBuilt = true;
-                    _ready = true;
-                    _readyMs = watch.ElapsedMilliseconds;
-                    _readySea = job.SeaLevel;
+                    if (built)
+                    {
+                        _ready = true;
+                        _readyMs = watch.ElapsedMilliseconds;
+                        _readySea = job.SeaLevel;
+                    }
+                    else
+                    {
+                        _kept++;
+                        _keptMs = watch.ElapsedMilliseconds;
+                    }
                     _building = false;
                 }
             }
@@ -144,8 +168,9 @@ namespace RealGlass.Water
         {
             ShoreDistance distance;
             string error;
-            long ms;
+            long ms, keptMs;
             float sea;
+            int kept;
             lock (_lock)
             {
                 error = _error;
@@ -154,6 +179,16 @@ namespace RealGlass.Water
                 _ready = false;
                 ms = _readyMs;
                 sea = _readySea;
+                kept = _kept;
+                keptMs = _keptMs;
+            }
+
+            if (kept != _keptLogged)
+            {
+                _keptLogged = kept;
+                if (Log.Detailed)
+                    Log.Detail("water: the terrain's heights changed, the coast did not: the shore map kept (" + keptMs + " ms on a worker thread; " +
+                               kept + " kept in this city)");
             }
 
             if (error != null && !_warned)
@@ -176,8 +211,10 @@ namespace RealGlass.Water
                 };
             }
 
+            FrameSpikes.Mark upload = FrameSpikes.Start();
             _texture.LoadRawTextureData(distance.Map);
             _texture.Apply(false);
+            FrameSpikes.End(FrameSpikes.Work.ShoreMap, upload);
             float scale, offset;
             distance.Mapping(Origin, out scale, out offset);
             _mapping = new Vector4(scale, offset, ShoreDistance.Step, 1f);

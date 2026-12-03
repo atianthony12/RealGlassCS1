@@ -40,6 +40,8 @@ namespace RealGlass.Water
         private readonly float _spacing;
         private readonly int _cap;
         private readonly byte[] _map;
+        private readonly byte[] _land;
+        private bool _built;
         private readonly ushort[] _columns;
         private readonly int[] _down;
         private readonly float[] _f;
@@ -58,6 +60,7 @@ namespace RealGlass.Water
             // Far enough that the byte is at its end either way, past the cap.
             _cap = (int)Math.Ceiling((Zero * Step) / _spacing) + 2;
             _map = new byte[_side * _side];
+            _land = new byte[_side * _side];
             _columns = new ushort[_side * _side];
             _down = new int[_side];
             _f = new float[_side];
@@ -92,17 +95,20 @@ namespace RealGlass.Water
         /// <summary>
         /// The map from the terrain's heights (<see cref="Side"/> along z of rows along x, in the game's
         /// units: <paramref name="unit"/> m each; <paramref name="heights2"/> the second set, or null) and
-        /// the sea's level (m). Reuses its buffers: one build at a time.
+        /// the sea's level (m). Reuses its buffers: one build at a time. False when the land and the sea lie
+        /// where they did at the last build: the map depends on nothing else, so it is kept as it was
+        /// (heights changed away from the water move nothing).
         /// </summary>
-        public void Build(ushort[] heights, ushort[] heights2, float unit, float seaLevel)
+        public bool Build(ushort[] heights, ushort[] heights2, float unit, float seaLevel)
         {
             int n = _points, side = _side;
             if (heights == null || heights.Length < n * n || (heights2 != null && heights2.Length < n * n))
                 throw new ArgumentException("the heights do not cover the map");
             float sea = seaLevel / unit;
 
-            // The land, 1 (the sea 0), into the map for now: each set bilinear between its points, the lower.
+            // The land, 1 (the sea 0): each set bilinear between its points, the lower.
             int seaCount = 0;
+            bool moved = !_built;
             for (int j = 0; j < side; j++)
             {
                 int cz = Math.Min(j / Factor, n - 2);
@@ -116,11 +122,20 @@ namespace RealGlass.Water
                     if (heights2 != null)
                         h = Math.Min(h, Bilinear(heights2, at, n, fx, fz));
                     bool land = h >= sea;
-                    _map[j * side + i] = land ? (byte)1 : (byte)0;
+                    byte b = land ? (byte)1 : (byte)0;
+                    int k = j * side + i;
+                    if (_land[k] != b)
+                    {
+                        _land[k] = b;
+                        moved = true;
+                    }
                     if (!land)
                         seaCount++;
                 }
             }
+            if (!moved)
+                return false;
+            _built = false;   // until the map below is whole again
 
             // Down the columns, all at once row by row: the samples from the last feature above (capped),
             // then from the next one below; kept as the square of the nearer.
@@ -169,7 +184,7 @@ namespace RealGlass.Water
                 for (int i = 0; i < side; i++)
                 {
                     float d = _row[i];
-                    bool land = _map[row + i] != 0;
+                    bool land = _land[row + i] != 0;
                     int b;
                     if (d >= capSquared)
                         b = land ? 0 : 255;
@@ -185,6 +200,8 @@ namespace RealGlass.Water
 
             SeaSamples = seaCount;
             CoastSamples = coast;
+            _built = true;
+            return true;
         }
 
         /// <summary>
@@ -214,10 +231,10 @@ namespace RealGlass.Water
         private bool Feature(int i, int j)
         {
             int side = _side, k = j * side + i;
-            if (_map[k] == 0)
+            if (_land[k] == 0)
                 return false;
-            return (i > 0 && _map[k - 1] == 0) || (i < side - 1 && _map[k + 1] == 0) ||
-                   (j > 0 && _map[k - side] == 0) || (j < side - 1 && _map[k + side] == 0);
+            return (i > 0 && _land[k - 1] == 0) || (i < side - 1 && _land[k + 1] == 0) ||
+                   (j > 0 && _land[k - side] == 0) || (j < side - 1 && _land[k + side] == 0);
         }
 
         /// <summary>

@@ -174,6 +174,7 @@ namespace RealGlass
             Log.ReportLevel();
             SystemReport.Write();
             SettingsCatalog.LogLayout();
+            FrameSpikes.Begin();
 
             CreatePanel();
 
@@ -347,6 +348,9 @@ namespace RealGlass
 
         private void Update()
         {
+            // A long frame into the log, with what ran in it (before anything here can return).
+            FrameSpikes.Frame();
+
             // The asset editor: what is being made (a building, or something else), and its glass.
             PerAsset.CreatorAsset.Tick();
 
@@ -515,6 +519,7 @@ namespace RealGlass
 
         private void OnDestroy()
         {
+            FrameSpikes.End();
             LocaleManager.eventLocaleChanged -= OnLocaleChanged;
             UUIIntegration.Unregister();
             DestroyHudButton();
