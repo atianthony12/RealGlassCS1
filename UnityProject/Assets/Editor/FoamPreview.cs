@@ -245,6 +245,17 @@ public static partial class FoamPreview
     // depth's checks (a sand's edge far out on the seabed; the bend and the sun on it).
     private static bool s_seabed;
 
+    // "cutriver depth wall" (2026-12-05, a player's black lines along river banks): the river's channel cut
+    // into the land as a player's terraforming leaves it -- a flat bed this deep (m) under the river's
+    // surface, its banks walls this wide (m: 4 = one terrain texel, near vertical) up to the land, in place
+    // of the smooth 4 m bowl. 0: the river as before. Views cutriver, cutriverhigh, cutriverclose.
+    private static float s_cutRiverDepth;
+    private static float s_cutRiverWall = 4f;
+    // A third number: the land's height over the river's surface for 100 m either side (m: a river nearly
+    // flush with flat land, as the player's), easing back to the land's own over the next 50 m; below 0 (the
+    // default) the land as it is (3.6 m over the water at the views).
+    private static float s_cutRiverBank = -1f;
+
     /// <summary>A run of frames for the flicker under temporal anti-aliasing (as WaterPreview's).</summary>
     private sealed class Seq
     {
@@ -766,6 +777,20 @@ public static partial class FoamPreview
                     gameWaterCheck = WaterPreview.F(p[1]);
                 else if (p[0] == "seabed")
                     s_seabed = p[1] != "0";
+                else if (p[0] == "cutriver")
+                {
+                    s_cutRiverDepth = WaterPreview.F(p[1]);
+                    s_cutRiverWall = p.Length > 2 ? Mathf.Max(WaterPreview.F(p[2]), 0.5f) : 4f;
+                    s_cutRiverBank = p.Length > 3 ? WaterPreview.F(p[3]) : -1f;
+                    log.Add(string.Format(CultureInfo.InvariantCulture, "cut river: bed {0} m under the surface, walls {1} m wide, banks {2}", s_cutRiverDepth, s_cutRiverWall,
+                                          s_cutRiverBank >= 0f ? s_cutRiverBank.ToString(CultureInfo.InvariantCulture) + " m over the water" : "the land's own"));
+                    // Its section at x = 650 (the views'), south from the middle: the ground against the surface.
+                    float cutZ = Coast.RiverZ(650f), cutLevel = Coast.RiverSurface(650f - Coast.ShoreX(cutZ));
+                    var section = new System.Text.StringBuilder("cut river section at x 650 (dz: ground - surface, m):");
+                    for (float d = 20f; d <= 50f; d += 2f)
+                        section.AppendFormat(CultureInfo.InvariantCulture, " {0}:{1:F2}", d, Coast.Ground(650f, cutZ - d) - cutLevel);
+                    log.Add(section.ToString());
+                }
                 else if (p[0] == "probepixel")
                     probePixels.Add(new int[] { int.Parse(p[1], CultureInfo.InvariantCulture), int.Parse(p[2], CultureInfo.InvariantCulture) });
                 else if (p[0] == "taa")
@@ -1962,7 +1987,16 @@ public static partial class FoamPreview
             }
 
             float dz = Mathf.Abs(z - RiverZ(x));
-            if (s > -120f && dz < RiverHalf + 12f)
+            if (s_cutRiverDepth > 0f && s_cutRiverBank >= 0f && s > 60f && dz < RiverHalf + 150f)
+                land = Mathf.Lerp(RiverSurface(s) + s_cutRiverBank, land, Smooth(RiverHalf + 100f, RiverHalf + 150f, dz));
+            if (s_cutRiverDepth > 0f && s > 0f && dz < RiverHalf)
+            {
+                // "cutriver": a flat bed, walls of s_cutRiverWall up to the land.
+                float bed = RiverSurface(s) - s_cutRiverDepth;
+                float inner = RiverHalf - s_cutRiverWall;
+                land = dz <= inner ? bed : Mathf.Lerp(bed, land, (dz - inner) / s_cutRiverWall);
+            }
+            else if (s > -120f && dz < RiverHalf + 12f && !(s_cutRiverDepth > 0f && s > 0f))
             {
                 float across = Mathf.Clamp01(dz / RiverHalf);
                 float bed = RiverSurface(s) - 0.3f - 4f * (1f - across * across);
@@ -2920,6 +2954,22 @@ public static partial class FoamPreview
             // across it at the towers ashore 2.2-3 km away, the shore's reflection under them.
             eye = new Vector3(-1900f, SeaLevel + 18f, 60f);
             at = new Vector3(600f, SeaLevel + 60f, 60f);
+        }
+        else if (view.StartsWith("cutriver", StringComparison.Ordinal))
+        {
+            // "cutriver" (2026-12-05, a player's black lines along river banks): the river 630 m inland, away
+            // from the rapid, seen from the south across it -- a city camera 220 m up ~36 deg down; "high"
+            // 500 m up, 45 deg; "down" 300 m up, ~68 deg; "close" 60 m up. Meant with "cutriver" in the input.
+            float rz = Coast.RiverZ(650f), level = Coast.RiverSurface(650f - Coast.ShoreX(rz));
+            if (view == "cutriverhigh")
+                eye = new Vector3(650f, level + 500f, rz - 500f);
+            else if (view == "cutriverdown")
+                eye = new Vector3(650f, level + 300f, rz - 120f);
+            else if (view == "cutriverclose")
+                eye = new Vector3(650f, level + 60f, rz - 90f);
+            else
+                eye = new Vector3(650f, level + 220f, rz - 300f);
+            at = new Vector3(650f, level, rz);
         }
         else if (view == "tsunamiclose")
         {

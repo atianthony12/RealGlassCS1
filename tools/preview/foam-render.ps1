@@ -128,6 +128,9 @@ param(
     [string]$UnderColumns = "",
     [string]$DepthColumns = "",
     [switch]$Seabed,
+    # "depth,wall" (2026-12-05): the river cut into the land, a flat bed depth m under its surface and banks
+    # walls wall m wide (FoamPreview's "cutriver"); views cutriver, cutriverhigh, cutriverdown, cutriverclose.
+    [string]$CutRiver = "",
     [int]$GameWaterCheck = 0,
     [string]$ProbePixels = "",
     [string]$Body = "",
@@ -469,6 +472,8 @@ if ($CloudFade -ne 10.0) { $lines.Add("cloudfade " + (N $CloudFade)) }
 # through the shots' curve (-Tone).
 if ($FlickerRects -ne "") { foreach ($r in $FlickerRects.Split(';')) { $lines.Add("flickerrect " + $r.Trim()) } }
 if ($Seabed) { $lines.Add("seabed 1") }
+# Before the shots: the scene's water is made after the whole file is read.
+if ($CutRiver -ne "") { $lines.Insert(0, "cutriver " + ($CutRiver.Split(',') -join " ")) }
 if ($GameWaterCheck -ne 0) { $lines.Add("gamewatercheck " + $GameWaterCheck) }
 if ($ProbePixels -ne "") { foreach ($at in $ProbePixels.Split(';')) { $lines.Add("probepixel " + $at.Trim()) } }
 [System.IO.File]::WriteAllLines((Join-Path $project "foam-preview-input.txt"), $lines)
