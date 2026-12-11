@@ -111,6 +111,80 @@ namespace RealGlass.Glass
             return asset != null && _verdictOf.TryGetValue(asset, out verdict) ? verdict : LodGlass.VerdictNotMeasured;
         }
 
+        /// <summary>
+        /// TEMPORARY (LodProbe, 2026-12-03): what the kept mask holds over rect, mip by mip (texels,
+        /// how many hold a value, their shine), the same over the rectangle mirrored in v, and every
+        /// entry whose rectangle overlaps it.
+        /// </summary>
+        public string ProbeAt(Vector4 rect)
+        {
+            var s = new System.Text.StringBuilder();
+            s.Append("mask ").Append(_maskW).Append("x").Append(_maskH).Append(_maskData != null ? " kept" : " none kept");
+            if (_maskData != null)
+            {
+                s.Append("; over the rect:").Append(MaskStats(rect));
+                s.Append("; mirrored in v:").Append(MaskStats(new Vector4(rect.x, 1f - rect.y - rect.w, rect.z, rect.w)));
+            }
+
+            int x0, y0, x1, y1;
+            LodGlass.Box(rect, Math.Max(1, _maskW), Math.Max(1, _maskH), out x0, out y0, out x1, out y1);
+            s.Append("; box ").Append(x0).Append(",").Append(y0).Append("..").Append(x1).Append(",").Append(y1);
+            int listed = 0;
+            for (int i = 0; i < _entries.Count && listed < 12; i++)
+            {
+                LodGlassEntry e = _entries[i];
+                int ex0, ey0, ex1, ey1;
+                LodGlass.Box(e.Rect, Math.Max(1, _maskW), Math.Max(1, _maskH), out ex0, out ey0, out ex1, out ey1);
+                if (ex0 > x1 || x0 > ex1 || ey0 > y1 || y0 > ey1)
+                    continue;
+                listed++;
+                byte[] drawn = LodGlass.DrawnGrid(e);
+                s.Append("; overlaps '").Append(e.Name).Append("' verdict ").Append(e.Verdict).Append(" box ").Append(ex0).Append(",").Append(ey0)
+                 .Append("..").Append(ex1).Append(",").Append(ey1).Append(drawn != null ? " DRAWN" : " not drawn")
+                 .Append(ReferenceEquals(e.InMask, drawn) ? "" : " (InMask differs)");
+            }
+
+            return s.ToString();
+        }
+
+        private string MaskStats(Vector4 rect)
+        {
+            var s = new System.Text.StringBuilder();
+            int w = _maskW, h = _maskH, src = 0;
+            int mips = LodGlass.MipCount(_maskW, _maskH);
+            for (int l = 0; l < mips && l < 7; l++)
+            {
+                int x0, y0, x1, y1;
+                LodGlass.Box(rect, w, h, out x0, out y0, out x1, out y1);
+                int n = 0, set = 0, glass = 0;
+                long sum = 0;
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int b = _maskData[src + y * w + x];
+                        n++;
+                        if (b > 0)
+                        {
+                            set++;
+                            sum += b;
+                            if ((b - 1) / 254f >= 0.7f)
+                                glass++;
+                        }
+                    }
+                }
+
+                s.Append(" mip").Append(l).Append(" ").Append(set).Append("/").Append(n);
+                if (set > 0)
+                    s.Append(" mean ").Append(((sum / (float)set - 1f) / 254f).ToString("F2")).Append(" >=70% ").Append(glass);
+                src += w * h;
+                w = Math.Max(1, w / 2);
+                h = Math.Max(1, h / 2);
+            }
+
+            return s.ToString();
+        }
+
         /// <summary>For the 5 s line: how far the comparison is, and how many LODs take their model's glass.</summary>
         public string Describe()
         {

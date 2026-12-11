@@ -114,6 +114,8 @@ namespace RealGlass.Glass
             try
             {
                 __state = info != null ? info.m_lodCount : 0;
+                if (LodProbe.Watching(info))
+                    LodProbe.Prefix(info);
             }
             catch
             {
@@ -124,12 +126,18 @@ namespace RealGlass.Glass
         public static void Postfix(BuildingInfoBase info, int __state)
         {
             if (!GlassDraw.Active || __state <= 0)
+            {
+                if (LodProbe.Watching(info))
+                    LodProbe.Draw(info, __state, null, "postfix: nothing (glass active " + GlassDraw.Active + ")");
                 return;
+            }
 
             try
             {
                 if (info == null || info.m_lodCount != 0)
                 {
+                    if (LodProbe.Watching(info))
+                        LodProbe.Draw(info, __state, null, "postfix: the game's draw did not run (m_lodCount " + info.m_lodCount + ")");
                     GlassDraw.NoteLodSkipped(info);
                     return;
                 }

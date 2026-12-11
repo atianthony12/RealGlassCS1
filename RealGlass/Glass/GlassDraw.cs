@@ -169,12 +169,21 @@ namespace RealGlass.Glass
         /// </summary>
         public static void DrawLod(BuildingInfoBase info, int count, MaterialPropertyBlock gameBlock)
         {
+            bool probe = LodProbe.Watching(info);
             if (!Active || Tiers < 1 || count <= 0 || Lod == null || info == null)
+            {
+                if (probe)
+                    LodProbe.Draw(info, count, null, "not drawn (active " + Active + ", tiers " + Tiers + ", material " + (Lod != null) + ")");
                 return;
+            }
 
             Mesh mesh = count <= 1 ? info.m_lodMeshCombined1 : (count <= 4 ? info.m_lodMeshCombined4 : info.m_lodMeshCombined8);
             if (mesh == null || info.m_lodMaterialCombined == null)
+            {
+                if (probe)
+                    LodProbe.Draw(info, count, mesh, "not drawn (no combined mesh or material)");
                 return;
+            }
 
             bool ok;
             if (!LodOk.TryGetValue(info, out ok))
@@ -184,8 +193,14 @@ namespace RealGlass.Glass
             }
 
             if (!ok)
+            {
+                if (probe)
+                    LodProbe.Draw(info, count, mesh, "not drawn (not a building shader)");
                 return;
+            }
 
+            if (probe)
+                LodProbe.Draw(info, count, mesh, "glass drawn on layer " + info.m_prefabDataLayer);
             Graphics.DrawMesh(mesh, Matrix4x4.identity, Lod, info.m_prefabDataLayer, null, 0, gameBlock, false, false);
             if (PrePass != null)
                 PrePass.Record(mesh, Matrix4x4.identity, GlassPrePass.TierLod, gameBlock, info.m_prefabDataLayer);

@@ -94,6 +94,7 @@ namespace RealGlass.PerAsset
             Log.Msg("assets: picked " + what + ": asset '" + info.name + "' (" + Title + "), " + Copies + " in this city, " +
                     (record != null ? "with glass of its own: " + Describe(record) : "on the global glass") +
                     (creator != null ? "; its creator's glass beneath: " + Describe(creator) : ""));
+            LodProbe.Arm(info);
         }
 
         /// <summary>The asset's copies with glass: the city's buildings and Procedural Objects' own.</summary>
@@ -109,6 +110,7 @@ namespace RealGlass.PerAsset
             Info = null;
             Title = null;
             Copies = 0;
+            LodProbe.Clear();
         }
 
         /// <summary>

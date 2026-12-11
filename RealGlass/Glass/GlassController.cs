@@ -122,6 +122,13 @@ namespace RealGlass.Glass
             return c != null && info != null ? c._lodGlass.VerdictOf(info.name) : LodGlass.VerdictNotMeasured;
         }
 
+        /// <summary>TEMPORARY (LodProbe): the LOD glass mask over an atlas rectangle.</summary>
+        public static string LodMaskProbe(Vector4 rect)
+        {
+            GlassController c = Instance;
+            return c != null ? c._lodGlass.ProbeAt(rect) : "no glass controller";
+        }
+
         /// <summary>What was found of this asset's windows (RoomFit), for its building window; null outside a city or before it is measured.</summary>
         public static RoomFitResult RoomFitOf(BuildingInfo info)
         {
