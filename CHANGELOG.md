@@ -21,6 +21,13 @@ the mod's name in the game.
   and dirt.
 - With Detailed logging on, the game hitched every 5 seconds while the log read a value back from the
   graphics card. That value is now read only while the game is paused and the camera is still.
+- Glass on LOD in the building window: changing it took about 10 seconds to show in a big city, so
+  *The model's* looked like it did nothing. It now shows within a second. *The model's* also now shows only
+  the full model's glass, where before parts of the LOD that don't match the model kept the LOD's own glass.
+- Some LODs lost all their glass about a minute after a city loaded, in cities with a few assets whose LOD
+  the game doesn't pack into its LOD texture (empty spawn-point buildings, for one). Those assets wrote
+  over every other LOD's glass. They're now left out, and every LOD keeps its own glass or takes its model's
+  as it should.
 
 ## 2.0.2 — 2026-11-27
 

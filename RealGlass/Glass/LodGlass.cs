@@ -64,11 +64,42 @@ namespace RealGlass.Glass
         /// the LOD's own elsewhere.</summary>
         public byte[] Grid;
 
+        /// <summary>
+        /// As <see cref="Grid"/>, but no glass (0) where the LOD did not meet its model: what "the
+        /// model's" (the building window's ask) draws. Null where it would be Grid itself (the LOD met
+        /// its model wherever Grid shows the LOD's own glass).
+        /// </summary>
+        public byte[] GridForced;
+
+        /// <summary>The grid drawn into the mask now (Grid, GridForced or null): LodGlassMap's, main thread only.</summary>
+        public byte[] InMask;
+
         // ---- decided (LodGlass.DecideAll) ----
         public int Mode;
         public float Threshold;
         public int Verdict;
         public float Reach, ModelShare, LodShare, Agreement;
+    }
+
+    /// <summary>
+    /// One LOD's part of making or patching the mask (<see cref="LodGlass.Plan"/>): its rectangle, the
+    /// grid drawn there (null: none), and whether its texels are cleared first. A copy, so a worker
+    /// can draw it while the main thread decides again.
+    /// </summary>
+    public sealed class LodGlassPatch
+    {
+        public Vector4 Rect;
+        public byte[] Grid;
+        public int SideX, SideY;
+        public bool Clear;
+
+        /// <summary>The LOD it is from, for the log (the worker never reads it).</summary>
+        public LodGlassEntry Entry;
+
+        public static LodGlassPatch Of(LodGlassEntry e, byte[] grid, bool clear)
+        {
+            return new LodGlassPatch { Rect = e.Rect, Grid = grid, SideX = e.SideX, SideY = e.SideY, Clear = clear, Entry = e };
+        }
     }
 
     /// <summary>
@@ -343,6 +374,22 @@ namespace RealGlass.Glass
         // Compare (pure: a worker thread; tools/test-settings.ps1 runs it).
         // ---------------------------------------------------------------------------------------
 
+        /// <summary>The widest side, as a share of the atlas, an LOD's own rectangle of it may have.</summary>
+        public const float MaxRectSide = 0.5f;
+
+        /// <summary>
+        /// Whether rect (x, y, width, height in uv) is a place of the LOD's own in the atlas. The game
+        /// gives an LOD it did not pack a rectangle over the whole atlas (empty 1x1 spawn-point assets,
+        /// seen 2026-12-03): its grid drawn there covered every other LOD's texels, and each LOD that
+        /// keeps its own glass lost it. Such an LOD is neither compared nor drawn: it keeps its own.
+        /// </summary>
+        public static bool OwnPlace(Vector4 rect)
+        {
+            const float slack = 1e-4f;
+            return rect.z > 0f && rect.w > 0f && rect.z <= MaxRectSide && rect.w <= MaxRectSide &&
+                   rect.x >= -slack && rect.y >= -slack && rect.x + rect.z <= 1f + slack && rect.y + rect.w <= 1f + slack;
+        }
+
         /// <summary>
         /// The grid over the LOD's own texture for an atlas rectangle drawn maskW x maskH: the mask's
         /// texels there, between <see cref="MinSide"/> and <see cref="MaxSide"/> a side.
@@ -494,10 +541,14 @@ namespace RealGlass.Glass
                 }
             }
 
-            // The shine to draw, and the comparison where the two met.
+            // The shine to draw, and the comparison where the two met. Two grids: the model's where
+            // the LOD met it and the LOD's own elsewhere (what Automatic draws), and the model's where
+            // met and none elsewhere (what "the model's", the building window's ask, draws).
             var joint = new int[Bins * Bins];
             var value = new float[n];
             var set = new bool[n];
+            var forced = new float[n];
+            var setForced = new bool[n];
             int onLod = 0, met = 0;
             for (int y = 0; y < sy; y++)
             {
@@ -514,20 +565,26 @@ namespace RealGlass.Glass
                         float m = sum[k] / hits[k];
                         joint[Bin(own) * Bins + Bin(m)]++;
                         value[k] = m;
+                        forced[k] = m;
                     }
                     else
                     {
                         value[k] = own;
+                        forced[k] = 0f;
                     }
                     set[k] = true;
+                    setForced[k] = true;
                 }
             }
 
             // Round each island, the shine of its edge carried a few texels out (a mip or a filtered
             // read there would otherwise take in the unused texture between islands); further out
-            // the LOD's own.
+            // the LOD's own (none, for the model's).
             Dilate(value, set, sx, sy, 3);
+            Dilate(forced, setForced, sx, sy, 3);
             var bytes = new byte[n];
+            var bytesForced = new byte[n];
+            bool same = true;
             for (int y = 0; y < sy; y++)
             {
                 for (int x = 0; x < sx; x++)
@@ -535,6 +592,11 @@ namespace RealGlass.Glass
                     int k = y * sx + x;
                     float v = set[k] ? value[k] : Sample(e.LodShine, Tile, (x + 0.5f) / sx, (y + 0.5f) / sy);
                     bytes[k] = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(v * 255f)));
+                    // Off the islands (reached only by a coarse mip) as Automatic's: a second grid is
+                    // kept only for an LOD that did miss its model somewhere.
+                    bytesForced[k] = setForced[k] ? (byte)Math.Max(0, Math.Min(255, (int)Math.Round(forced[k] * 255f))) : bytes[k];
+                    if (bytesForced[k] != bytes[k])
+                        same = false;
                 }
             }
 
@@ -544,6 +606,7 @@ namespace RealGlass.Glass
             e.Gap = gaps.Count > 0 ? gaps[gaps.Count / 2] : 0f;
             e.Joint = joint;
             e.Grid = bytes;
+            e.GridForced = same ? null : bytesForced;
         }
 
         private static double TriangleArea(float[] p, int i0, int i1, int i2)
@@ -931,20 +994,22 @@ namespace RealGlass.Glass
 
         /// <summary>
         /// What one LOD gets. mode: the asset's say; on: the switch; reach: the share of its texels that
-        /// met its model; lodShare, modelShare, agreement: <see cref="Shares"/>.
+        /// met its model; lodShare, modelShare, agreement: <see cref="Shares"/>. The asset's say comes
+        /// first: "the model's" holds even where little or nothing of the LOD met its model (no glass
+        /// there, <see cref="LodGlassEntry.GridForced"/>).
         /// </summary>
         public static int Decide(int mode, bool on, bool transferred, int met, float reach, float lodShare, float modelShare, float agreement)
         {
             if (!transferred)
                 return VerdictFailed;
-            if (met <= 0)
-                return VerdictShapeDiffers;
-            if (lodShare < MinShare && modelShare < MinShare)
-                return VerdictNoGlass;
             if (mode == ModeOwn)
                 return VerdictKeptOwn;
             if (mode == ModeModel)
                 return VerdictForced;
+            if (met <= 0)
+                return VerdictShapeDiffers;
+            if (lodShare < MinShare && modelShare < MinShare)
+                return VerdictNoGlass;
             if (agreement >= MinAgreement)
                 return VerdictAgrees;
             if (!on)
@@ -959,6 +1024,16 @@ namespace RealGlass.Glass
             return verdict == VerdictBorrowed || verdict == VerdictForced;
         }
 
+        /// <summary>The grid its verdict draws into the mask: GridForced (else Grid) when asked for, Grid when borrowed, else none.</summary>
+        public static byte[] DrawnGrid(LodGlassEntry e)
+        {
+            if (e.Verdict == VerdictForced)
+                return e.GridForced ?? e.Grid;
+            if (e.Verdict == VerdictBorrowed)
+                return e.Grid;
+            return null;
+        }
+
         /// <summary>Taken by an LOD with next to none of its own glass (else: it had glass elsewhere).</summary>
         public static bool HadNone(LodGlassEntry e)
         {
@@ -967,7 +1042,8 @@ namespace RealGlass.Glass
 
         /// <summary>
         /// Every entry's verdict at its own Mode and Threshold (entries not yet compared: not measured).
-        /// True when the set of LODs that take their model's glass changed (the mask is then made anew).
+        /// True when what any LOD draws from the mask changed (taking its model's glass or not, or
+        /// which of its grids).
         /// </summary>
         public static bool DecideAll(List<LodGlassEntry> entries, bool on)
         {
@@ -975,7 +1051,7 @@ namespace RealGlass.Glass
             for (int i = 0; i < entries.Count; i++)
             {
                 LodGlassEntry e = entries[i];
-                bool was = Borrows(e.Verdict);
+                byte[] was = DrawnGrid(e);
                 if (!e.Transferred && e.Problem.Length == 0)
                 {
                     e.Verdict = VerdictNotMeasured;
@@ -990,7 +1066,7 @@ namespace RealGlass.Glass
                     e.Reach = e.OnLod > 0 ? (float)e.Met / e.OnLod : 0f;
                     e.Verdict = Decide(e.Mode, on, e.Transferred, e.Met, e.Reach, lod, model, agreement);
                 }
-                if (Borrows(e.Verdict) != was)
+                if (!ReferenceEquals(DrawnGrid(e), was))
                     changed = true;
             }
             return changed;
@@ -1031,13 +1107,8 @@ namespace RealGlass.Glass
             return count;
         }
 
-        /// <summary>
-        /// The mask, every mip, one byte a texel, laid out as the atlas: each borrowing entry's grid
-        /// drawn (bilinearly) over the texels its rectangle covers; 0 elsewhere. A coarser texel
-        /// averages its texels that hold a shine when at least two of the four do, else 0: a mip never
-        /// blends "the LOD's own" into a shine.
-        /// </summary>
-        public static byte[] BuildMask(List<LodGlassEntry> borrowing, int w, int h)
+        /// <summary>The bytes of a w x h mask with every mip.</summary>
+        public static int MaskLength(int w, int h)
         {
             int total = 0;
             int lw = w, lh = h, mips = MipCount(w, h);
@@ -1047,37 +1118,184 @@ namespace RealGlass.Glass
                 lw = Math.Max(1, lw / 2);
                 lh = Math.Max(1, lh / 2);
             }
-            var data = new byte[total];
+            return total;
+        }
 
-            for (int i = 0; i < borrowing.Count; i++)
+        /// <summary>The mask texels (top mip) an atlas rectangle covers, inclusive; empty (x1 &lt; x0) when none.</summary>
+        public static void Box(Vector4 rect, int w, int h, out int x0, out int y0, out int x1, out int y1)
+        {
+            x0 = Math.Max(0, (int)Math.Floor(rect.x * w));
+            x1 = Math.Min(w - 1, (int)Math.Ceiling((rect.x + rect.z) * w) - 1);
+            y0 = Math.Max(0, (int)Math.Floor(rect.y * h));
+            y1 = Math.Min(h - 1, (int)Math.Ceiling((rect.y + rect.w) * h) - 1);
+        }
+
+        private static bool Overlap(Vector4 a, Vector4 b, int w, int h)
+        {
+            int ax0, ay0, ax1, ay1, bx0, by0, bx1, by1;
+            Box(a, w, h, out ax0, out ay0, out ax1, out ay1);
+            Box(b, w, h, out bx0, out by0, out bx1, out by1);
+            return ax0 <= bx1 && bx0 <= ax1 && ay0 <= by1 && by0 <= ay1;
+        }
+
+        /// <summary>Above this many changed LODs the mask is made whole again rather than patched.</summary>
+        public const int PatchUpTo = 64;
+
+        /// <summary>
+        /// What the mask needs, from each entry's verdict (<see cref="DrawnGrid"/>) against what it holds
+        /// (<see cref="LodGlassEntry.InMask"/>, brought up to date here). haveMask: the mask's bytes as
+        /// last made are at hand. whole: make it anew from the parts returned (every LOD that draws);
+        /// else patch it with them -- each changed LOD cleared and drawn again, then its neighbours
+        /// (a rectangle sharing a texel) drawn again over what that cleared. No parts, not whole:
+        /// nothing to do. changed: how many LODs changed.
+        /// </summary>
+        public static List<LodGlassPatch> Plan(List<LodGlassEntry> entries, bool haveMask, int w, int h, out bool whole, out int changed)
+        {
+            var parts = new List<LodGlassPatch>();
+            var moved = new List<LodGlassEntry>();
+            for (int i = 0; i < entries.Count; i++)
             {
-                LodGlassEntry e = borrowing[i];
-                if (e.Grid == null || e.SideX < 1 || e.SideY < 1 || !(e.Rect.z > 0f) || !(e.Rect.w > 0f))
-                    continue;
-                int x0 = Math.Max(0, (int)Math.Floor(e.Rect.x * w)), x1 = Math.Min(w - 1, (int)Math.Ceiling((e.Rect.x + e.Rect.z) * w) - 1);
-                int y0 = Math.Max(0, (int)Math.Floor(e.Rect.y * h)), y1 = Math.Min(h - 1, (int)Math.Ceiling((e.Rect.y + e.Rect.w) * h) - 1);
-                for (int y = y0; y <= y1; y++)
+                if (!ReferenceEquals(DrawnGrid(entries[i]), entries[i].InMask))
+                    moved.Add(entries[i]);
+            }
+            changed = moved.Count;
+            whole = !haveMask || moved.Count > PatchUpTo;
+            if (!whole && moved.Count == 0)
+                return parts;
+
+            if (whole)
+            {
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    float v = ((y + 0.5f) / h - e.Rect.y) / e.Rect.w;
-                    for (int x = x0; x <= x1; x++)
+                    LodGlassEntry e = entries[i];
+                    e.InMask = DrawnGrid(e);
+                    if (e.InMask != null)
+                        parts.Add(LodGlassPatch.Of(e, e.InMask, false));
+                }
+                return parts;
+            }
+
+            // In the entries' order, as a whole build draws them: where two share a texel the later wins.
+            var isMoved = new HashSet<LodGlassEntry>(moved);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                LodGlassEntry e = entries[i];
+                if (isMoved.Contains(e))
+                {
+                    e.InMask = DrawnGrid(e);
+                    parts.Add(LodGlassPatch.Of(e, e.InMask, true));
+                    continue;
+                }
+                if (e.InMask == null)
+                    continue;
+                for (int j = 0; j < moved.Count; j++)
+                {
+                    if (Overlap(e.Rect, moved[j].Rect, w, h))
                     {
-                        float u = ((x + 0.5f) / w - e.Rect.x) / e.Rect.z;
-                        float shine = SampleGrid(e.Grid, e.SideX, e.SideY, u, v);
-                        data[y * w + x] = Encode((int)Math.Round(shine));
+                        parts.Add(LodGlassPatch.Of(e, e.InMask, false));
+                        break;
                     }
                 }
             }
+            return parts;
+        }
 
-            // The mips.
+        /// <summary>
+        /// The mask, every mip, one byte a texel, laid out as the atlas: each part's grid drawn
+        /// (bilinearly) over the texels its rectangle covers; 0 elsewhere. A coarser texel averages its
+        /// texels that hold a shine when at least two of the four do, else 0: a mip never blends "the
+        /// LOD's own" into a shine.
+        /// </summary>
+        public static byte[] BuildMask(List<LodGlassPatch> parts, int w, int h)
+        {
+            var data = new byte[MaskLength(w, h)];
+            for (int i = 0; i < parts.Count; i++)
+                Draw(data, w, h, parts[i]);
+            MakeMips(data, w, h, 0, 0, w - 1, h - 1);
+            return data;
+        }
+
+        /// <summary>
+        /// A mask <see cref="BuildMask"/> made, patched in place: the parts to clear cleared; then, in
+        /// their order, each part's grid drawn (a neighbour's only over the cleared texels, so nothing
+        /// outside them changes); and the mips over the cleared rectangles made again.
+        /// </summary>
+        public static void PatchMask(byte[] data, List<LodGlassPatch> parts, int w, int h)
+        {
+            if (data == null || data.Length != MaskLength(w, h))
+                throw new ArgumentException("the mask to patch is not " + w + " x " + h);
+            var cleared = new List<int[]>();
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (!parts[i].Clear)
+                    continue;
+                int x0, y0, x1, y1;
+                Box(parts[i].Rect, w, h, out x0, out y0, out x1, out y1);
+                if (x1 < x0 || y1 < y0)
+                    continue;
+                cleared.Add(new[] { x0, y0, x1, y1 });
+                for (int y = y0; y <= y1; y++)
+                    Array.Clear(data, y * w + x0, x1 - x0 + 1);
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (parts[i].Clear)
+                {
+                    Draw(data, w, h, parts[i], 0, 0, w - 1, h - 1);
+                    continue;
+                }
+                for (int j = 0; j < cleared.Count; j++)
+                    Draw(data, w, h, parts[i], cleared[j][0], cleared[j][1], cleared[j][2], cleared[j][3]);
+            }
+            for (int j = 0; j < cleared.Count; j++)
+                MakeMips(data, w, h, cleared[j][0], cleared[j][1], cleared[j][2], cleared[j][3]);
+        }
+
+        private static void Draw(byte[] data, int w, int h, LodGlassPatch p)
+        {
+            Draw(data, w, h, p, 0, 0, w - 1, h - 1);
+        }
+
+        /// <summary>A part's grid drawn over its rectangle's texels within cx0..cx1, cy0..cy1.</summary>
+        private static void Draw(byte[] data, int w, int h, LodGlassPatch p, int cx0, int cy0, int cx1, int cy1)
+        {
+            if (p.Grid == null || p.SideX < 1 || p.SideY < 1 || p.Grid.Length < p.SideX * p.SideY || !(p.Rect.z > 0f) || !(p.Rect.w > 0f))
+                return;
+            int x0, y0, x1, y1;
+            Box(p.Rect, w, h, out x0, out y0, out x1, out y1);
+            x0 = Math.Max(x0, cx0);
+            y0 = Math.Max(y0, cy0);
+            x1 = Math.Min(x1, cx1);
+            y1 = Math.Min(y1, cy1);
+            for (int y = y0; y <= y1; y++)
+            {
+                float v = ((y + 0.5f) / h - p.Rect.y) / p.Rect.w;
+                for (int x = x0; x <= x1; x++)
+                {
+                    float u = ((x + 0.5f) / w - p.Rect.x) / p.Rect.z;
+                    float shine = SampleGrid(p.Grid, p.SideX, p.SideY, u, v);
+                    data[y * w + x] = Encode((int)Math.Round(shine));
+                }
+            }
+        }
+
+        /// <summary>The mips over the top mip's texels x0..x1, y0..y1 made again (the whole mask: 0, 0, w - 1, h - 1).</summary>
+        private static void MakeMips(byte[] data, int w, int h, int x0, int y0, int x1, int y1)
+        {
+            int mips = MipCount(w, h);
             int src = 0, sw = w, sh = h;
             for (int l = 1; l < mips; l++)
             {
                 int dw = Math.Max(1, sw / 2), dh = Math.Max(1, sh / 2);
                 int dst = src + sw * sh;
-                for (int y = 0; y < dh; y++)
+                x0 = Math.Min(dw - 1, x0 / 2);
+                y0 = Math.Min(dh - 1, y0 / 2);
+                x1 = Math.Min(dw - 1, x1 / 2);
+                y1 = Math.Min(dh - 1, y1 / 2);
+                for (int y = y0; y <= y1; y++)
                 {
                     int ya = Math.Min(sh - 1, 2 * y), yb = Math.Min(sh - 1, 2 * y + 1);
-                    for (int x = 0; x < dw; x++)
+                    for (int x = x0; x <= x1; x++)
                     {
                         int xa = Math.Min(sw - 1, 2 * x), xb = Math.Min(sw - 1, 2 * x + 1);
                         int a = data[src + ya * sw + xa], b = data[src + ya * sw + xb], c = data[src + yb * sw + xa], d = data[src + yb * sw + xb];
@@ -1089,7 +1307,6 @@ namespace RealGlass.Glass
                 sw = dw;
                 sh = dh;
             }
-            return data;
         }
 
         /// <summary>A grid (bytes) read bilinearly at (u, v), clamped: 0..255.</summary>

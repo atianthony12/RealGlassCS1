@@ -1419,13 +1419,10 @@ public static class GlassPreview
         foreach (LodGlassEntry e in entries)
             LodGlass.Transfer(e);
         LodGlass.DecideAll(entries, p.LodGlass);
-        var borrowing = new List<LodGlassEntry>();
-        foreach (LodGlassEntry e in entries)
-        {
-            if (LodGlass.Borrows(e.Verdict))
-                borrowing.Add(e);
-        }
-        if (!s.LodGlass.Upload(borrowing.Count > 0 ? LodGlass.BuildMask(borrowing, maskW, maskH) : null, maskW, maskH))
+        bool whole;
+        int changedLods;
+        List<LodGlassPatch> parts = LodGlass.Plan(entries, false, maskW, maskH, out whole, out changedLods);
+        if (!s.LodGlass.Upload(parts.Count > 0 ? LodGlass.BuildMask(parts, maskW, maskH) : null, maskW, maskH))
             throw new Exception("LodGlass.Upload: " + s.LodGlass.Problem);
         s.LodGlass.Bind();
 
@@ -1445,7 +1442,7 @@ public static class GlassPreview
                ", the model's " + counts[LodGlass.VerdictBorrowed] + ", shape " + counts[LodGlass.VerdictShapeDiffers] +
                ", forced " + counts[LodGlass.VerdictForced] + ", kept " + counts[LodGlass.VerdictKeptOwn] + ", off " + counts[LodGlass.VerdictOff] +
                ", failed " + counts[LodGlass.VerdictFailed] + "; reach >= " + Fmt2(reachMin) + ", alike " + Fmt2(agreeMin) + ".." + Fmt2(agreeMax) +
-               "; mask " + s.LodGlass.MaskWidth + "x" + s.LodGlass.MaskHeight + " for " + borrowing.Count + (s.LodGlass.Flipped ? ", read back flipped" : "");
+               "; mask " + s.LodGlass.MaskWidth + "x" + s.LodGlass.MaskHeight + " for " + parts.Count + (s.LodGlass.Flipped ? ", read back flipped" : "");
     }
 
     private static string Fmt2(float v)

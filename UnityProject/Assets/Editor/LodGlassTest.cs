@@ -96,7 +96,7 @@ public static class LodGlassTest
             Line(output, tower.Transferred && tower.Met == tower.OnLod && tower.OnLod > 0, "the tower compared", tower.Met + " of " + tower.OnLod +
                  " met" + (tower.Problem.Length > 0 ? ", " + tower.Problem : ""));
             const int maskSize = 256;
-            byte[] data = LodGlass.BuildMask(new List<LodGlassEntry> { tower }, maskSize, maskSize);
+            byte[] data = LodGlass.BuildMask(new List<LodGlassPatch> { LodGlassPatch.Of(tower, tower.Grid, false) }, maskSize, maskSize);
             Debug.Log("LOD GLASS TEST: Upload (Alpha8, " + LodGlass.MipCount(maskSize, maskSize) + " mips by LoadRawTextureData)");
             bool uploaded = glass.Upload(data, maskSize, maskSize);
             Line(output, uploaded && glass.Mask != null && glass.Mask.width == maskSize, "the mask uploaded (" + LodGlass.MipCount(maskSize, maskSize) + " mips, " +

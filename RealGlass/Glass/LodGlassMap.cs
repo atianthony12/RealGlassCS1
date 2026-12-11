@@ -42,6 +42,9 @@ namespace RealGlass.Glass
 
         private readonly LodGlass _glass = new LodGlass();
         private readonly List<LodGlassEntry> _entries = new List<LodGlassEntry>();
+
+        /// <summary>LODs left out: no place of their own in the atlas (LodGlass.OwnPlace); reported once a round.</summary>
+        private readonly List<string> _noPlace = new List<string>();
         private readonly HashSet<BuildingInfoBase> _known = new HashSet<BuildingInfoBase>();
         private readonly HashSet<BuildingInfo> _seenInfos = new HashSet<BuildingInfo>();
         private readonly HashSet<string> _assets = new HashSet<string>(StringComparer.Ordinal);
@@ -90,6 +93,16 @@ namespace RealGlass.Glass
         private bool _maskBuilding, _maskAgain;
         private int _maskBorrowing, _maskAssets;
         private string _maskReason = "";
+
+        /// <summary>
+        /// The mask's bytes as last made (every mip): patched where LODs change (one building
+        /// window's choice redraws only its LODs' rectangles); null, made whole next time. Only the
+        /// mask's worker writes it, and only while _maskBuilding.
+        /// </summary>
+        private byte[] _maskData;
+
+        /// <summary>The LODs the mask being made changes; 0 when it is made whole.</summary>
+        private int _maskPatched;
 
         /// <summary>What the asset's LODs show (LodGlass.Verdict*); NotMeasured when nothing is known yet.</summary>
         public int VerdictOf(string asset)
@@ -272,6 +285,11 @@ namespace RealGlass.Glass
             var rect = new Vector4(Mathf.Abs(corner.x), Mathf.Abs(corner.y), Mathf.Abs(size.x), Mathf.Abs(size.y));
             if (!(rect.z > 0f) || !(rect.w > 0f))
                 return 0;
+            if (!LodGlass.OwnPlace(rect))
+            {
+                _noPlace.Add(name);
+                return 0;
+            }
 
             Texture xys = model.HasProperty("_XYSMap") ? model.GetTexture("_XYSMap") : null;
             Vector2 scale = model.mainTextureScale, offset = model.mainTextureOffset;
@@ -456,7 +474,7 @@ namespace RealGlass.Glass
                     : (ThresholdDetect.Applies(detected, p.Threshold) ? detected : p.Threshold);
             }
 
-            bool changed = LodGlass.DecideAll(_entries, p.LodGlass);
+            LodGlass.DecideAll(_entries, p.LodGlass);
 
             _verdictOf.Clear();
             for (int i = 0; i < _entries.Count; i++)
@@ -467,11 +485,14 @@ namespace RealGlass.Glass
                     _verdictOf[e.Asset] = e.Verdict;
             }
 
-            if (changed)
-                MakeMask();
+            // The mask compares what each LOD draws with what it holds: nothing to do, nothing done.
+            MakeMask();
         }
 
-        /// <summary>The mask for every LOD that takes its model's glass, made on a worker (one at a time).</summary>
+        /// <summary>
+        /// The mask for every LOD that takes its model's glass, on a worker (one at a time): patched
+        /// where LODs changed, made whole the first time (and after a failure, or when many changed).
+        /// </summary>
         private void MakeMask()
         {
             if (_maskBuilding)
@@ -480,38 +501,68 @@ namespace RealGlass.Glass
                 return;
             }
 
-            var borrowing = new List<LodGlassEntry>();
             var assets = new HashSet<string>(StringComparer.Ordinal);
+            int drawing = 0;
             for (int i = 0; i < _entries.Count; i++)
             {
                 LodGlassEntry e = _entries[i];
-                if (LodGlass.Borrows(e.Verdict) && e.Grid != null)
+                if (LodGlass.DrawnGrid(e) != null)
                 {
-                    borrowing.Add(e);
+                    drawing++;
                     assets.Add(e.Asset);
                 }
             }
 
             bool had = _maskBorrowing > 0;
-            _maskBorrowing = borrowing.Count;
+            _maskBorrowing = drawing;
             _maskAssets = assets.Count;
-            if (borrowing.Count == 0)
+            if (drawing == 0)
             {
                 _glass.Upload(null, 0, 0);
+                _maskData = null;
+                for (int i = 0; i < _entries.Count; i++)
+                    _entries[i].InMask = null;
                 if (had)
                     Log.Msg("lod glass: no LOD shows its model's glass now (" + _maskReason + ")");
+                _maskReason = "";
                 return;
             }
 
+            bool whole;
+            int changed;
+            List<LodGlassPatch> parts = LodGlass.Plan(_entries, _maskData != null, _maskW, _maskH, out whole, out changed);
+            if (!whole && parts.Count == 0)
+                return;
+
+            // A few LODs changed (a building window's choice): each one named, with its numbers.
+            if (!whole && changed <= 8)
+            {
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    if (parts[i].Clear)
+                        Log.Msg("lod glass: '" + parts[i].Entry.Name + "' now " + Changed(parts[i].Entry));
+                }
+            }
+
             _maskBuilding = true;
+            _maskPatched = whole ? 0 : changed;
             int w = _maskW, h = _maskH, generation = _generation;
+            byte[] target = whole ? null : _maskData;
             ThreadPool.QueueUserWorkItem(unused =>
             {
                 byte[] data = null;
                 Stopwatch watch = Stopwatch.StartNew();
                 try
                 {
-                    data = LodGlass.BuildMask(borrowing, w, h);
+                    if (target == null)
+                    {
+                        data = LodGlass.BuildMask(parts, w, h);
+                    }
+                    else
+                    {
+                        LodGlass.PatchMask(target, parts, w, h);
+                        data = target;
+                    }
                 }
                 catch (Exception)
                 {
@@ -558,16 +609,23 @@ namespace RealGlass.Glass
             {
                 Log.Warn("lod glass: the mask could not be made; the LODs keep their own glass");
                 _glass.Upload(null, 0, 0);
+                // Made whole at the next change.
+                _maskData = null;
+                for (int i = 0; i < _entries.Count; i++)
+                    _entries[i].InMask = null;
             }
             else if (!_glass.Upload(data, _maskW, _maskH))
             {
                 _failed = true;
+                _maskData = null;
                 Log.Warn("lod glass: the mask could not be uploaded (" + _glass.Problem + "); the LODs keep their own glass in this city");
             }
             else
             {
+                _maskData = data;
                 Log.Msg("lod glass: " + _maskBorrowing + " LODs of " + _maskAssets + " assets show their model's glass (a " + _maskW + " x " +
-                        _maskH + " mask, made in " + ms + " ms on a worker, uploaded in " + watch.ElapsedMilliseconds + " ms" +
+                        _maskH + " mask, " + (_maskPatched > 0 ? "patched for " + _maskPatched + " LOD" + (_maskPatched == 1 ? "" : "s") : "made whole") +
+                        " in " + ms + " ms on a worker, uploaded in " + watch.ElapsedMilliseconds + " ms" +
                         (_maskReason.Length > 0 ? "; " + _maskReason : "") + ")");
             }
             _maskReason = "";
@@ -658,6 +716,15 @@ namespace RealGlass.Glass
                     " asked for by their building window" : "") + "), " + counts[LodGlass.VerdictShapeDiffers] + " shaped unlike their model (left as they are), " +
                     counts[LodGlass.VerdictKeptOwn] + " kept as they are by their building window, " + counts[LodGlass.VerdictOff] +
                     " left as they are (switched off), " + failed.Count + " could not be compared");
+            if (_noPlace.Count > 0)
+            {
+                var some = new StringBuilder();
+                for (int i = 0; i < _noPlace.Count && i < ReportNames; i++)
+                    some.Append(i > 0 ? ", '" : "'").Append(_noPlace[i]).Append("'");
+                Log.Msg("lod glass: " + _noPlace.Count + " LOD" + (_noPlace.Count == 1 ? "" : "s") +
+                        " with no place of their own in the atlas, left as they are: " + some + (_noPlace.Count > ReportNames ? ", ..." : ""));
+                _noPlace.Clear();
+            }
             _roundFound = _roundDone = 0;
             _roundWatch = null;
             _roundEntries.Clear();
@@ -741,6 +808,19 @@ namespace RealGlass.Glass
             }
         }
 
+        /// <summary>A changed LOD's verdict with every number, and what it draws where it missed its model.</summary>
+        private static string Changed(LodGlassEntry e)
+        {
+            string s = Outcome(e);
+            if (e.Verdict == LodGlass.VerdictFailed || e.Verdict == LodGlass.VerdictNotMeasured)
+                return s;
+            s += " (met " + Pct(e.Reach) + ", gap " + e.Gap.ToString("F2") + " m, model " + Pct(e.ModelShare) + " glass, LOD " +
+                 Pct(e.LodShare) + ", alike " + e.Agreement.ToString("F2");
+            if (e.Verdict == LodGlass.VerdictForced)
+                s += e.GridForced != null ? "; no glass where it missed its model" : "; it met its model everywhere";
+            return s + ")";
+        }
+
         /// <summary>Up to <see cref="ReportNames"/> LODs with their numbers: reach, gap, the glass of each, how alike.</summary>
         private static string Names(List<LodGlassEntry> list)
         {
@@ -774,17 +854,20 @@ namespace RealGlass.Glass
             _toRead.Clear();
             _toCompare.Clear();
             _verdictOf.Clear();
+            _noPlace.Clear();
             _nextScan = 0f;
             _roundFound = _roundDone = 0;
             _roundEntries.Clear();
             _reported = false;
             _maskBorrowing = 0;
+            _maskData = null;
             _glass.Upload(null, 0, 0);
         }
 
         public void Destroy()
         {
             _glass.Destroy();
+            _maskData = null;
             _entries.Clear();
             _known.Clear();
             _seenInfos.Clear();
@@ -792,6 +875,7 @@ namespace RealGlass.Glass
             _toRead.Clear();
             _toCompare.Clear();
             _verdictOf.Clear();
+            _noPlace.Clear();
             _atlas = null;
             _failed = false;
             _seenVersion = -1;

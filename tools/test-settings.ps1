@@ -1573,6 +1573,29 @@ Check "  the building window: its own kept, the model's asked for" ("{0} {1}" -f
 Check "  only the model's and the asked-for draw the model's glass" ((0..8 | Where-Object { $lg::Borrows($_) }) -join " ") "3 5"
 $v = @($lg::Decide(0, $true, $false, 0, 0.0, 0.0, 0.0, 1.0), $lg::Decide(0, $true, $true, 10, [single]::NaN, 0.0, 0.5, 0.0))
 Check "  not compared: failed; a NaN reach: shaped unlike (never the model's)" ($v -join " ") "8 4"
+$v = @($lg::Decide(1, $true, $true, 0, 0.0, 0.0, 0.0, 1.0), $lg::Decide(1, $false, $true, 10, 0.2, 0.0, 0.0, 1.0), $lg::Decide(1, $true, $true, 10, 1.0, 0.5, 0.5, 1.0),
+       $lg::Decide(2, $true, $true, 0, 0.0, 0.0, 0.0, 1.0), $lg::Decide(1, $true, $false, 10, 1.0, 0.5, 0.5, 1.0))
+Check "  the model's asked for: kept with nothing met, no glass, switched off, alike; its own with nothing met; not compared still failed" ($v -join " ") "5 5 5 6 8"
+
+# "The model's" draws the model's glass, and none where the LOD did not meet the model: an LOD all
+# glass, two of its sides 4 m off the model's.
+$glassy = Tower 1 3 5 9
+$a = 0; $b = 0; $c = 0
+for ($k = 0; $k -lt 4096; $k++) {
+    if ($glassy.Grid[$k] -gt 200 -and $glassy.GridForced[$k] -lt 55) { $a++ }
+    if ($glassy.Grid[$k] -eq $glassy.GridForced[$k]) { $b++ }
+    if ($glassy.GridForced[$k] -gt 200) { $c++ }
+}
+Check "  the model's grid: where the LOD met nothing its own glass is gone; the rest as Automatic draws" ("{0} {1} {2}" -f ($a -gt 1000), ($b -gt 1000), ($a + $b -ge 4000)) "True True True"
+Check "  where it met, the model's glass" ($c -gt 500) "True"
+Check "  an LOD that met its model everywhere: no second grid" ("{0} {1}" -f ($null -eq $none.GridForced), ($null -ne $glassy.GridForced)) "True True"
+$glassy.Mode = $lg::ModeModel
+$gl = [Activator]::CreateInstance([System.Collections.Generic.List``1].MakeGenericType($lgEntry)); $gl.Add($glassy)
+[void]$lg::DecideAll($gl, $true)
+Check "  asked for: it draws the model's grid; automatic: the shaped-unlike LOD draws nothing" ("{0} {1}" -f [object]::ReferenceEquals($lg::DrawnGrid($glassy), $glassy.GridForced), $(
+    $glassy.Mode = $lg::ModeAuto; [void]$lg::DecideAll($gl, $true); $lg::DrawnGrid($glassy) -eq $null)) "True True"
+Check "  the switch between them is a change" ($(
+    $glassy.Mode = $lg::ModeModel; $lg::DecideAll($gl, $true))) "True"
 
 $joint = New-Object 'int[]' 1024
 $joint[0 * 32 + 31] = 30; $joint[31 * 32 + 31] = 50; $joint[0] = 20
@@ -1581,21 +1604,63 @@ $lg::Shares($joint, [single]0.7, [ref]$sl, [ref]$sm, [ref]$sa)
 Check "  shares: the LOD's, the model's, both over either" ("{0:F2} {1:F2} {2:F3}" -f $sl, $sm, $sa) "0.50 0.80 0.625"
 $lg::Shares((New-Object 'int[]' 1024), [single]0.7, [ref]$sl, [ref]$sm, [ref]$sa)
 Check "  nothing met: no shares, nothing to disagree on" ("{0:F2} {1:F2} {2:F2}" -f $sl, $sm, $sa) "0.00 0.00 1.00"
+# An LOD the game did not pack gets the whole atlas as its rectangle (the empty spawn points,
+# 2026-12-03): drawn, it covered every other LOD's texels. Only a place of its own counts.
+Check "  a place of its own in the atlas: packed yes; the whole atlas, wider than half, past the edge no" (@(
+    $lg::OwnPlace((V4 0.53906 0.50977 0.01172 0.01172)), $lg::OwnPlace((V4 0 0 1 1)), $lg::OwnPlace((V4 0 0 0.75 0.1)),
+    $lg::OwnPlace((V4 0.5 0.5 0.5 0.5)), $lg::OwnPlace((V4 0.9 0.1 0.2 0.1)), $lg::OwnPlace((V4 0.2 0.2 0 0.1))) -join " ") "True False False True False False"
 
 # The mask: 16 x 16 and its mips, one LOD's rectangle (a quarter of the atlas) all glass.
 $box = [Activator]::CreateInstance($lgEntry)
 $box.Rect = V4 0.25 0.5 0.25 0.25
 $box.SideX = 4; $box.SideY = 4
 $box.Grid = [byte[]](@(255) * 16)
-$one = [Activator]::CreateInstance([System.Collections.Generic.List``1].MakeGenericType($lgEntry))
-$one.Add($box)
+$lgPatch = $asm.GetType('RealGlass.Glass.LodGlassPatch', $true)
+$patchList = [System.Collections.Generic.List``1].MakeGenericType($lgPatch)
+$one = [Activator]::CreateInstance($patchList)
+$one.Add($lgPatch::Of($box, $box.Grid, $false))
 $mask = $lg::BuildMask($one, 16, 16)
 $inside = 0; $outside = 0
 for ($y = 0; $y -lt 16; $y++) { for ($x = 0; $x -lt 16; $x++) { if ($x -ge 4 -and $x -lt 8 -and $y -ge 8 -and $y -lt 12) { $inside += $mask[$y * 16 + $x] } else { $outside += $mask[$y * 16 + $x] } } }
 Check "  the mask: 16x16 + every mip, 255 over the rectangle's 16 texels, 0 elsewhere" ("{0} {1} {2} {3}" -f $mask.Length, $lg::MipCount(16, 16), $inside, $outside) "341 5 4080 0"
 $mip1 = 256; $m1 = @(); for ($y = 0; $y -lt 8; $y++) { for ($x = 0; $x -lt 8; $x++) { if ($mask[$mip1 + $y * 8 + $x] -gt 0) { $m1 += "$x,$y" } } }
 Check "  its first mip: the rectangle's 2 x 2, nothing round it" ($m1 -join " ") "2,4 3,4 2,5 3,5"
-Check "  encoding: 0 is the LOD's own, shine 0..255 is 1..255, half way 128" ("{0} {1} {2}" -f $lg::Encode(0), $lg::Encode(255), $lg::Encode(128)) "1 255 128"
+# Patching: two LODs taking their model's glass, their rectangles sharing a column of texels
+# (B's starts inside A's last); A's grid changes, then A stops taking it. Each patch must give
+# the bytes a whole build of the new state gives, every mip.
+function GridOf([int]$v, [int]$n) { return [byte[]](@($v) * $n) }
+$pa = [Activator]::CreateInstance($lgEntry); $pa.Rect = V4 0.25 0.5 0.25 0.25; $pa.SideX = 4; $pa.SideY = 4; $pa.Grid = GridOf 255 16; $pa.Verdict = 3
+$pb = [Activator]::CreateInstance($lgEntry); $pb.Rect = V4 0.47 0.5 0.25 0.25; $pb.SideX = 4; $pb.SideY = 4; $pb.Grid = GridOf 50 16; $pb.Verdict = 3
+$pc = [Activator]::CreateInstance($lgEntry); $pc.Rect = V4 0.0 0.0 0.125 0.125; $pc.SideX = 4; $pc.SideY = 4; $pc.Grid = GridOf 90 16; $pc.Verdict = 3
+$pe = [Activator]::CreateInstance([System.Collections.Generic.List``1].MakeGenericType($lgEntry)); $pe.Add($pa); $pe.Add($pb); $pe.Add($pc)
+$whole = $false; $nch = 0
+$parts = $lg::Plan($pe, $false, 16, 16, [ref]$whole, [ref]$nch)
+$pm = $lg::BuildMask($parts, 16, 16)
+Check "  the first mask: whole, every LOD that draws" ("{0} {1} {2}" -f $whole, $parts.Count, $nch) "True 3 3"
+$parts = $lg::Plan($pe, $true, 16, 16, [ref]$whole, [ref]$nch)
+Check "  nothing changed: nothing to do" ("{0} {1} {2}" -f $whole, $parts.Count, $nch) "False 0 0"
+function WholeOf($list) {
+    $l = [Activator]::CreateInstance($patchList)
+    foreach ($e in $list) { $l.Add($lgPatch::Of($e, $lg::DrawnGrid($e), $false)) }
+    return $lg::BuildMask($l, 16, 16)
+}
+$pa.Grid = GridOf 100 16
+$parts = $lg::Plan($pe, $true, 16, 16, [ref]$whole, [ref]$nch)
+$lg::PatchMask($pm, $parts, 16, 16)
+Check "  A's grid changed: patched, A and its neighbour B (not C); the bytes a whole build gives" ("{0} {1} {2}" -f $whole, $parts.Count, [Linq.Enumerable]::SequenceEqual([byte[]]$pm, [byte[]](WholeOf @($pa, $pb, $pc)))) "False 2 True"
+$pb.Grid = GridOf 200 16
+$parts = $lg::Plan($pe, $true, 16, 16, [ref]$whole, [ref]$nch)
+$lg::PatchMask($pm, $parts, 16, 16)
+Check "  B's grid changed (its neighbour A comes first): the bytes a whole build gives" ("{0} {1}" -f $parts.Count, [Linq.Enumerable]::SequenceEqual([byte[]]$pm, [byte[]](WholeOf @($pa, $pb, $pc)))) "2 True"
+$pa.Verdict = 1
+$parts = $lg::Plan($pe, $true, 16, 16, [ref]$whole, [ref]$nch)
+$lg::PatchMask($pm, $parts, 16, 16)
+Check "  A keeps its own: cleared, B drawn again; the bytes a whole build gives" ("{0} {1} {2}" -f $whole, $parts.Count, [Linq.Enumerable]::SequenceEqual([byte[]]$pm, [byte[]](WholeOf @($pb, $pc)))) "False 2 True"
+$pa.Verdict = 5; $pa.GridForced = GridOf 0 16
+$parts = $lg::Plan($pe, $true, 16, 16, [ref]$whole, [ref]$nch)
+$lg::PatchMask($pm, $parts, 16, 16)
+Check "  A asked for the model's: its forced grid (no glass, encoded 1) drawn" ("{0} {1} {2}" -f $parts.Count, $pm[8 * 16 + 4], [Linq.Enumerable]::SequenceEqual([byte[]]$pm, [byte[]](WholeOf @($pa, $pb, $pc)))) "2 1 True"
+Check "  encoding: 0 is the LOD's own, shine 0..255 is 1..255, half way 128"("{0} {1} {2}" -f $lg::Encode(0), $lg::Encode(255), $lg::Encode(128)) "1 255 128"
 $mw = 0; $mh = 0
 $lg::MaskSize(8192, 8192, [ref]$mw, [ref]$mh); $a = "$mw x $mh"
 $lg::MaskSize(4096, 2048, [ref]$mw, [ref]$mh); $b = "$mw x $mh"
