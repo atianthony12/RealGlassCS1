@@ -9,6 +9,8 @@ the mod's name in the game.
 
 - The log notes any frame that takes 250 ms or more: whether a garbage collection or a save ran in it,
   and how long the mod's own work took in it. It helps tell whether a stutter comes from this mod.
+- Other mods can now draw their own buildings with the same glass as the game's buildings (its
+  reflections, tint and glass color presets), not only with the props' reflective finish.
 
 ### Fixed
 

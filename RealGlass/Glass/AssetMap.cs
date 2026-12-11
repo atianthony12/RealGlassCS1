@@ -81,6 +81,7 @@ namespace RealGlass.Glass
         private long _seenDetections = -1;
         private bool _seenAuto;
         private float _nextDetections;
+        private int _seenApi = -1;
 
         /// <summary>For the log: the assets whose glass takes its detected threshold.</summary>
         public int DetectedAssets { get; private set; }
@@ -123,7 +124,7 @@ namespace RealGlass.Glass
             long detections = DetectionsVersion != null ? DetectionsVersion() : 0;
             bool newDetections = detections != _seenDetections && Time.realtimeSinceStartup >= _nextDetections;
             if (version != _seenVersion || globalKey != _seenGlobal || (editor && CreatorAsset.Info != _seenEdited) ||
-                global.ThresholdAuto != _seenAuto || (global.ThresholdAuto && newDetections))
+                global.ThresholdAuto != _seenAuto || (global.ThresholdAuto && newDetections) || Api.BuildingGlass.Version != _seenApi)
             {
                 bool first = _seenVersion < 0;
                 _seenVersion = version;
@@ -144,6 +145,7 @@ namespace RealGlass.Glass
             if (budget > 0)
                 Scan(budget);
             SetProcedural(null);
+            SetApi();
 
             // The asset editor's building: its texel now, and sent now (a slider being dragged).
             bool now = false;
@@ -206,6 +208,23 @@ namespace RealGlass.Glass
                 ProceduralBuildings.Entry e = entries[i];
                 if (e.Index >= 0 && (only == null || e.Info == only))
                     _textures.Set(e.Index, TexelOf(e.Info));
+            }
+        }
+
+        /// <summary>
+        /// The building-glass API's texels (Api.BuildingGlass: the last ones before 65536), every frame: its glass's slot, and while there
+        /// are rooms their kind -- or none, the dark inside of a building not in use yet (the asset's own switch off).
+        /// </summary>
+        private void SetApi()
+        {
+            List<Api.BuildingGlass.Kind> api = Api.BuildingGlass.Wanted;
+            for (int k = 0; k < api.Count; k++)
+            {
+                Api.BuildingGlass.Kind kind = api[k];
+                byte a = AssetTextures.Global;
+                if (_rooms)
+                    a = kind.Rooms < 0 ? Interiors.Texel(Interiors.KindOffice, Interiors.AssetOff) : Interiors.Texel(kind.Rooms, Interiors.FollowGlobal);
+                _textures.Set(kind.Place, new Color32(AssetTextures.Global, AssetTextures.Global, kind.Slot, a));
             }
         }
 
@@ -394,6 +413,21 @@ namespace RealGlass.Glass
             }
             _candidates.Clear();
 
+            // The building-glass API's kinds (Api.BuildingGlass): each a glass of its own -- the preset asked for, else the Glass tab's,
+            // with the caller's threshold and no lit windows -- in a slot like an asset's, so they keep their slots as assets do.
+            List<Api.BuildingGlass.Kind> api = Api.BuildingGlass.Wanted;
+            for (int k = 0; k < api.Count; k++)
+            {
+                var own = new AssetRecord("(api)") { Threshold = api[k].Threshold, NightWindows = false };
+                if (api[k].Glass >= 0)
+                    own.Preset = api[k].Glass;
+                var r = new ResolvedAsset { ApiKind = api[k], Slotted = true, Lights = AssetTextures.NoLights };
+                Glass(own, global, out r.Tint, out r.Own, out r.Reflectivity, out r.Clarity, out r.Threshold, out r.NightWindows);
+                r.Key = new SlotKey(GlassKey(r.Tint, r.Own, r.Reflectivity, r.Clarity, r.Threshold, r.NightWindows, null), r.Lights);
+                _resolved.Add(r);
+            }
+            _seenApi = Api.BuildingGlass.Version;
+
             // The glasses still in use keep their slots.
             _keep.Clear();
             for (int i = 0; i < _resolved.Count; i++)
@@ -439,6 +473,12 @@ namespace RealGlass.Glass
                         }
                     }
                     slot = (byte)found;
+                }
+
+                if (r.ApiKind != null)
+                {
+                    r.ApiKind.Slot = slot;
+                    continue;
                 }
 
                 _texelOf[r.Info] = new Color32(
@@ -551,6 +591,7 @@ namespace RealGlass.Glass
         private struct ResolvedAsset
         {
             public BuildingInfo Info;
+            public Api.BuildingGlass.Kind ApiKind;   // a kind of the building-glass API's (no Info, no Record)
             public AssetRecord Record;
             public bool Slotted;
             public LightRows Lights;

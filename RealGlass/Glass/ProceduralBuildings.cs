@@ -716,14 +716,17 @@ namespace RealGlass.Glass
             return shape;
         }
 
-        /// <summary>The places past the buildings' ids: from the building buffer's end to 65535 (the city map's ids are 16 bits).</summary>
+        /// <summary>
+        /// The places past the buildings' ids: from the building buffer's end to 65535 (the city map's ids are 16 bits), short of the
+        /// last few, which are the building-glass API's (Api.BuildingGlass.FirstPlace on).
+        /// </summary>
         private static void Places()
         {
             if (_taken != null)
                 return;
 
             _first = Singleton<BuildingManager>.instance.m_buildings.m_buffer.Length;
-            int end = Mathf.Min(65536, RenderManager.OBJECT_COLORMAP_WIDTH * RenderManager.OBJECT_COLORMAP_HEIGHT);
+            int end = Api.BuildingGlass.FirstPlace;
             _places = Mathf.Max(0, end - _first);
             _taken = new bool[_places];
         }
