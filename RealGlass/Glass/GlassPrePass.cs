@@ -43,6 +43,25 @@ namespace RealGlass.Glass
         /// <summary>How much of last frame's reflection each frame keeps (the water's history weight; tuned on tools/preview/glass-flicker.ps1).</summary>
         public static float HistoryWeight = 0.85f;
 
+        /// <summary>
+        /// The history's weight while the camera stands still (<see cref="Stillness"/> 1), kept whole then
+        /// (GlassReflection.shader's history pass): a temporal anti-aliasing's sub-pixel jitter makes a
+        /// pane's mirror ray that grazes another building's edge find it on some of its steps and miss it
+        /// on the others, a pane-sized switch no neighbourhood clamp can hold; this averages the steps.
+        /// 0.9 (tools/preview, the trace's states as colours, 2026-12-13): that flicker 0.30-1.10/255 ->
+        /// 0.03-0.07 (0.95: 0.01-0.04), with half 0.95's lag (~10 frames) for what moves in a reflection.
+        /// </summary>
+        public static float StillHistoryWeight = 0.9f;
+
+        /// <summary>The camera's move between two renders, in pixels, under which it counts as still and from which as moving (<see cref="Stillness"/>).</summary>
+        public const float StillPixels = 0.05f, MovingPixels = 0.5f;
+
+        /// <summary>How far the nearest glass is taken to be when a camera's move is turned into pixels (<see cref="Stillness"/>).</summary>
+        public const float NearMetres = 30f;
+
+        /// <summary>False: the history clamped and reprojected however still the camera stands (as before; the preview's "Still=0").</summary>
+        public static bool KeepWhenStill = true;
+
         /// <summary>The frame's number (the editor's tests count their own: there every render is one frame).</summary>
         public static System.Func<int> Frame = () => Time.frameCount;
 
@@ -68,6 +87,17 @@ namespace RealGlass.Glass
         /// <summary>Draws recorded since the counters were last read (the 5 s line).</summary>
         public int Recorded;
 
+        /// <summary>Renders since the counters were last read, and of them those with the camera still (<see cref="Stillness"/> 1; the 5 s line).</summary>
+        public int Renders, StillRenders;
+
+        /// <summary>The counters read, for the 5 s line: how often the camera stood still, and the history weight then.</summary>
+        public string StillLine()
+        {
+            return KeepWhenStill
+                ? "camera still in " + StillRenders + " of " + Renders + " renders (history kept at " + Mathf.Clamp01(StillHistoryWeight).ToString("F2") + ")"
+                : "camera stillness off";
+        }
+
         /// <summary>Why it is not working ("" when it is).</summary>
         public string Problem = "";
 
@@ -81,6 +111,12 @@ namespace RealGlass.Glass
         public Material Reflection
         {
             get { return _reflectMat; }
+        }
+
+        /// <summary>The newest reflection (the history pass's result, what Glass.shader reads), or null off a camera: the preview's flicker figure reads it back.</summary>
+        public RenderTexture Result
+        {
+            get { return _camera != null ? _history[_newest] : null; }
         }
 
         /// <summary>The pre-pass's material of a tier (the preview sets its depth offset as the glass's).</summary>
@@ -203,6 +239,8 @@ namespace RealGlass.Glass
             _history[0] = Target("RealGlass reflection history A", width, height);
             _history[1] = Target("RealGlass reflection history B", width, height);
             _historyFrames = 0;
+            _historyValid = false;
+            _lastSeen = false;
             _prev = 1 - _newest;
             _cur = _newest;
             // The pre-pass's two targets are globals set in the buffer (temporaries): never set them on
@@ -238,9 +276,9 @@ namespace RealGlass.Glass
             _prev = _newest;
             _cur = 1 - _newest;
             _newest = _cur;
-            float weight = _historyFrames > 0 ? Mathf.Clamp01(HistoryWeight) : 0f;
+            _historyValid = _historyFrames > 0;
             _historyFrames++;
-            _reflectMat.SetVector(_idInfo, new Vector4(weight, 1f / _width, 1f / _height, 0f));
+            SetInfo(0f);
             // Glass.shader's step to a texel's neighbours (a render larger than these targets).
             Shader.SetGlobalVector(_idTexel, new Vector4(1f / _width, 1f / _height, _width, _height));
         }
@@ -310,10 +348,77 @@ namespace RealGlass.Glass
             _draws.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
         }
 
+        /// <summary>The history pass's numbers: its weight (none before a first frame), the texel, the camera's stillness.</summary>
+        private void SetInfo(float still)
+        {
+            float weight = _historyValid ? Mathf.Lerp(Mathf.Clamp01(HistoryWeight), Mathf.Clamp01(StillHistoryWeight), still) : 0f;
+            _reflectMat.SetVector(_idInfo, new Vector4(weight, 1f / _width, 1f / _height, still));
+        }
+
+        private bool _historyValid;
+
+        // The camera at the last render (Stillness's other side).
+        private Vector3 _lastPosition, _lastForward, _lastUp;
+        private float _lastFov;
+        private int _lastWidth, _lastHeight;
+        private bool _lastSeen;
+
+        /// <summary>
+        /// How still the camera stood between two renders, from what the anti-aliasing's jitter never
+        /// touches (where it stands, where it looks, its field of view, the render's size): 1 while the
+        /// picture moved under <see cref="StillPixels"/>, 0 from <see cref="MovingPixels"/> on (a camera
+        /// creeping just under the first lags its reflection by under a pixel). A turn is measured on the
+        /// forward and up vectors (a chord: Quaternion.Angle's arc cosine cannot tell a 4K pixel from
+        /// none), a move against a point <see cref="NearMetres"/> away (a float's last bit on a position a
+        /// few km out, ~0.3 mm, is then ~0.04 of a 4K pixel; a centimetre ~1.3), a zoom at the screen's
+        /// edge. Pure (numbers in, number out; tools\test-stillness.ps1).
+        /// </summary>
+        public static float Stillness(Vector3 position0, Vector3 forward0, Vector3 up0, float fov0, int width0, int height0,
+                                      Vector3 position1, Vector3 forward1, Vector3 up1, float fov1, int width1, int height1)
+        {
+            if (width0 != width1 || height0 != height1 || height1 <= 0 || fov1 <= 0f || fov0 <= 0f)
+                return 0f;
+            float halfTan = Mathf.Tan(fov1 * 0.5f * Mathf.Deg2Rad);
+            float pixelsPerRadian = height1 * 0.5f / Mathf.Max(halfTan, 1e-4f);
+            float turn = Mathf.Max((forward1 - forward0).magnitude, (up1 - up0).magnitude);
+            float move = (position1 - position0).magnitude / NearMetres;
+            float pixels = (turn + move) * pixelsPerRadian;
+            float zoom = Mathf.Abs(halfTan / Mathf.Max(Mathf.Tan(fov0 * 0.5f * Mathf.Deg2Rad), 1e-4f) - 1f) * height1 * 0.5f;
+            pixels += zoom;
+            if (float.IsNaN(pixels) || float.IsInfinity(pixels))
+                return 0f;
+            return 1f - Mathf.Clamp01((pixels - StillPixels) / (MovingPixels - StillPixels));
+        }
+
+        private float StillnessNow(Camera camera)
+        {
+            Transform t = camera.transform;
+            Vector3 position = t.position, forward = t.forward, up = t.up;
+            float fov = camera.fieldOfView;
+            int width = camera.pixelWidth, height = camera.pixelHeight;
+            float still = _lastSeen && KeepWhenStill
+                ? Stillness(_lastPosition, _lastForward, _lastUp, _lastFov, _lastWidth, _lastHeight, position, forward, up, fov, width, height)
+                : 0f;
+            _lastPosition = position;
+            _lastForward = forward;
+            _lastUp = up;
+            _lastFov = fov;
+            _lastWidth = width;
+            _lastHeight = height;
+            _lastSeen = true;
+            return still;
+        }
+
         private void BeforeRender(Camera camera)
         {
             if (camera != _camera)
                 return;
+            // Every render: the camera as it renders now, against the render before.
+            float still = StillnessNow(camera);
+            SetInfo(still);
+            Renders++;
+            if (still >= 0.999f)
+                StillRenders++;
             // Not after a render earlier this frame: a camera rendered twice a frame (two dynamic
             // resolution mods together) draws the frame's buildings in both renders.
             if (_frame != Frame())

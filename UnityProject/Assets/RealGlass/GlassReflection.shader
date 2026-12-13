@@ -29,7 +29,7 @@ Shader "RealGlass/GlassReflection"
     sampler2D _RGGlassG1;
     sampler2D _RGReflect;          // pass 1: this frame's reflection (pass 0's)
     sampler2D _RGReflectionPrev;   // pass 1: last frame's result
-    float4 _RGReflectionInfo;      // x the history's weight (0: none yet), y 1 / width, z 1 / height
+    float4 _RGReflectionInfo;      // x the history's weight (0: none yet), y 1 / width, z 1 / height, w the camera's stillness (0 moving .. 1 still)
 
     struct v2f
     {
@@ -310,6 +310,14 @@ Shader "RealGlass/GlassReflection"
                     float3 Pv = _WorldSpaceCameraPos + d * c.a;
                     float4 clip = mul(_RGPrevVP, float4(Pv, 1.0));
                     float2 prev = clip.xy / max(clip.w, 1e-4) * 0.5 + 0.5;
+                    // The camera standing still (_RGReflectionInfo.w, GlassPrePass.Stillness: 1 under a
+                    // quarter of a pixel of camera motion since the last render, 0 from a pixel): the same
+                    // pixel last frame, not the reprojected point. Only the temporal anti-aliasing's
+                    // sub-pixel jitter moves the picture then, and a pane's mirror ray that grazes another
+                    // building's edge finds it on some of the jitter's steps and misses it on the others;
+                    // read here, the eight steps' answers are averaged instead of resampled each frame.
+                    float still = saturate(_RGReflectionInfo.w);
+                    prev = lerp(prev, uv, still);
                     bool inside = clip.w > 1e-4 && prev.x >= 0.0 && prev.x <= 1.0 && prev.y >= 0.0 && prev.y <= 1.0;
                     float4 history = tex2Dlod(_RGReflectionPrev, float4(prev, 0.0, 0.0));
                     if (inside && history.a > 0.0)
@@ -330,7 +338,11 @@ Shader "RealGlass/GlassReflection"
                                 }
                             }
                         }
-                        float3 held = clamp(FiniteSigned(history.rgb), lo, hi);
+                        // Clamped to this frame's box while the camera moves (what keeps a moving view
+                        // from smearing); kept whole while it stands still, where the box is the very
+                        // answer that flips (a pane-sized switch between the other building and the sky).
+                        float3 kept = FiniteSigned(history.rgb);
+                        float3 held = lerp(clamp(kept, lo, hi), kept, still);
                         result = float4(Finite(lerp(c.rgb, held, _RGReflectionInfo.x)), c.a);
                     }
                 }

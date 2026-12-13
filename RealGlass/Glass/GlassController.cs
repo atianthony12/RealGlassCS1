@@ -564,7 +564,7 @@ namespace RealGlass.Glass
                                _heights.Map.LiveTop.ToString("F0") + " m, " + _heights.LastMs.ToString("F1") + " ms over " + _heights.LastFrames + " frames"
                                : "city heights being drawn") : "no city heights") +
                            "; hi-z " + (copied ? _screen.HiZLevels + " levels" : "-") +
-                           "; reflection pass " + (_prePass == null ? "none" : (_prePass.Attached ? _prePass.Recorded / 5 + " glass draws a second" : "OFF " + _prePass.Problem)) +
+                           "; reflection pass " + (_prePass == null ? "none" : (_prePass.Attached ? _prePass.Recorded / 5 + " glass draws a second, " + _prePass.StillLine() : "OFF " + _prePass.Problem)) +
                            (_cards != null ? "; " + _cards.Describe(GainReadable()) : "") +
                            "; rooms " + (rooms ? DescribeRooms(p, f) + "; " + _roomFit.Describe() : "off") +
                            "; " + _lodGlass.Describe() +
@@ -623,7 +623,7 @@ namespace RealGlass.Glass
         {
             GlassDraw.NearDraws = GlassDraw.LodDraws = GlassDraw.GroupDraws = GlassDraw.NearSkipped = GlassDraw.ProceduralDraws = 0;
             if (_prePass != null)
-                _prePass.Recorded = 0;
+                _prePass.Recorded = _prePass.Renders = _prePass.StillRenders = 0;
             VehicleGlassDraw.Vehicles = VehicleGlassDraw.Draws = 0;
             Props.PropGlassDraw.Props = Props.PropGlassDraw.Draws = 0;
             _lastNear = _lastLod = _lastFar = 0;

@@ -2253,6 +2253,8 @@ public static class GlassPreview
         _offsetFactor = 0f;
         _offsetUnits = -1f;
         GlassPrePass.HistoryWeight = HistoryDefault;
+        GlassPrePass.StillHistoryWeight = StillHistoryDefault;
+        GlassPrePass.KeepWhenStill = true;
         _mark = 0;
         _budgetOverrides.Clear();
         _asset = new AssetOverride();
@@ -2577,7 +2579,10 @@ public static class GlassPreview
     // ---------------------------------------------------------------------------------------
 
     /// <summary>The reflection pass's history weight as the mod ships it (a view's "Hist=w" changes it for that view).</summary>
-    private static readonly float HistoryDefault = GlassPrePass.HistoryWeight;    /// <summary>RG_SEQ "frames,warm,jitter,blending,sharpen,motionBlending,pan" (pan 0 still, 1 moving); null: the plain two renders.</summary>
+    private static readonly float HistoryDefault = GlassPrePass.HistoryWeight;
+
+    /// <summary>The still camera's history weight as the mod ships it ("Still=w" for a view; "Still=0" = as before it, the history clamped and reprojected whatever the camera).</summary>
+    private static readonly float StillHistoryDefault = GlassPrePass.StillHistoryWeight;    /// <summary>RG_SEQ "frames,warm,jitter,blending,sharpen,motionBlending,pan" (pan 0 still, 1 moving); null: the plain two renders.</summary>
     private static readonly float[] Seq = ParseSeq(Env("RG_SEQ", ""));
 
     /// <summary>The last sequence's flicker map (displayed colours) and its numbers, for RenderAll.</summary>
@@ -2672,6 +2677,15 @@ public static class GlassPreview
         var flicker = new double[n];
         var flickerRaw = new double[n];
         int measured = 0;
+        // RG_REFLSTAT=1: the reflection pass's own result (GlassPrePass.Result, before the glass and the
+        // anti-aliasing) read back every frame, its flicker over the pixels that hold a reflection in
+        // three frames running: what the history steadies, without the picture's edges that the
+        // anti-aliasing is there for.
+        bool reflStat = Env("RG_REFLSTAT", "0") == "1";
+        float[][] refl = reflStat ? new float[3][] : null;
+        Texture2D reflBack = null;
+        double reflSum = 0.0;
+        long reflCount = 0, reflOver8 = 0;
         Matrix4x4 prevVP = Matrix4x4.identity;
         screenOk = false;
 
@@ -2703,6 +2717,35 @@ public static class GlassPreview
             Graphics.Blit(s.Target, resolved, resolve, pan ? 1 : 0);
             Graphics.Blit(resolved, history);
             prevVP = plain * camera.worldToCameraMatrix;
+
+            if (reflStat && f >= warm - 2 && s.PrePass.Result != null)
+            {
+                RenderTexture rr = s.PrePass.Result;
+                if (reflBack == null || reflBack.width != rr.width || reflBack.height != rr.height)
+                    reflBack = new Texture2D(rr.width, rr.height, TextureFormat.RGBAFloat, false, true);
+                RenderTexture before = RenderTexture.active;
+                RenderTexture.active = rr;
+                reflBack.ReadPixels(new Rect(0, 0, rr.width, rr.height), 0, 0, false);
+                reflBack.Apply(false);
+                RenderTexture.active = before;
+                Color[] c = reflBack.GetPixels();
+                float[] slot = refl[f % 3] != null && refl[f % 3].Length == c.Length ? refl[f % 3] : (refl[f % 3] = new float[c.Length]);
+                for (int px = 0; px < c.Length; px++)
+                    slot[px] = c[px].a > 0f ? Displayed(new Color(c[px].r, c[px].g, c[px].b, 1f), exposure) : -1f;
+                if (f >= warm && refl[(f + 1) % 3] != null && refl[(f + 2) % 3] != null)
+                {
+                    float[] ra0 = refl[f % 3], ra1 = refl[(f + 2) % 3], ra2 = refl[(f + 1) % 3];
+                    for (int px = 0; px < ra0.Length; px++)
+                    {
+                        if (ra0[px] < 0f || ra1[px] < 0f || ra2[px] < 0f)
+                            continue;
+                        double d = Math.Abs(ra0[px] - 2f * ra1[px] + ra2[px]);
+                        reflSum += d;
+                        reflCount++;
+                        if (d > 8.0 / 255.0) reflOver8++;
+                    }
+                }
+            }
 
             if (f >= warm - 2)
             {
@@ -2750,6 +2793,11 @@ public static class GlassPreview
         _flickerStats = string.Format(CultureInfo.InvariantCulture,
             "glass {0:F1}% | TAA mean {1:F2}/255 >2: {2:F2}% >8: {3:F2}% | raw mean {4:F2}/255 >2: {5:F2}% >8: {6:F2}%",
             100.0 * glass / n, 255.0 * sum / w, 100.0 * over2 / w, 100.0 * over8 / w, 255.0 * rawSum / w, 100.0 * rawOver2 / w, 100.0 * rawOver8 / w);
+        if (reflStat)
+            _flickerStats += string.Format(CultureInfo.InvariantCulture, " | refl mean {0:F2}/255 >8: {1:F2}% of {2} px-frames",
+                255.0 * reflSum / Math.Max(1L, reflCount), 100.0 * reflOver8 / Math.Max(1L, reflCount), reflCount);
+        if (reflBack != null)
+            UnityEngine.Object.DestroyImmediate(reflBack);
 
         Color[] shown = ReadRT(s, resolved);
         _flickerMap = new Color[n];
@@ -3075,6 +3123,16 @@ public static class GlassPreview
             {
                 // Not a setting: "Hist=w", the reflection pass's history weight (GlassPrePass.HistoryWeight; 0 none).
                 GlassPrePass.HistoryWeight = float.Parse(kv[1].Trim(), CultureInfo.InvariantCulture);
+                continue;
+            }
+            if (kv[0].Trim().Equals("Still", StringComparison.OrdinalIgnoreCase))
+            {
+                // Not a setting: "Still=w", the history's weight with the camera still (GlassPrePass.StillHistoryWeight);
+                // "Still=0": the history as before, clamped and reprojected however still the camera stands.
+                float w = float.Parse(kv[1].Trim(), CultureInfo.InvariantCulture);
+                GlassPrePass.KeepWhenStill = w > 0f;
+                if (w > 0f)
+                    GlassPrePass.StillHistoryWeight = w;
                 continue;
             }
             if (kv[0].Trim().Equals("HiZ", StringComparison.OrdinalIgnoreCase))

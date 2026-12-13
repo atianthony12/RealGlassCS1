@@ -30,6 +30,9 @@ the mod's name in the game.
   the game doesn't pack into its LOD texture (empty spawn-point buildings, for one). Those assets wrote
   over every other LOD's glass. They're now left out, and every LOD keeps its own glass or takes its model's
   as it should.
+- With TAA on and the camera still, panes along the edges of two towers facing each other could flicker
+  between the other tower and the sky. While the camera stands still, the reflections now settle instead.
+  A moving camera is unchanged.
 
 ## 2.0.2 — 2026-11-27
 
