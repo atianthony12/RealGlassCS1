@@ -122,6 +122,24 @@ namespace RealGlass.Glass
         private int _nextFace;
         private int _facesDone;
 
+        // Dirty-gating after initial 6-face warmup: avoids redundant per-frame RenderToCubemap
+        // passes and Metal generateMipmapsForTexture blits while sky/sun/camera/inputs are static.
+        private const float MaxIdleInterval = 4.0f;
+        private bool _dirtyStateValid;
+        private int _pendingFaces;
+        private float _lastRenderAt;
+        private Material _lastSkybox;
+        private Vector3 _lastSunDir;
+        private Vector3 _lastPosition;
+        private float _lastDusk;
+        private bool _lastClouds;
+        private bool _lastDistantClouds;
+        private Material _lastUtil;
+        private Material _lastFog;
+        private float _lastFogFar;
+        private Material _lastMatch;
+        private Texture _lastMatchMap;
+
         private CommandBuffer _buffer;
         private MaterialPropertyBlock _cloudBlock;
         private MaterialPropertyBlock _backgroundBlock;
@@ -244,6 +262,70 @@ namespace RealGlass.Glass
                 _litFrames = LitTail + 1;
             else if (_litFrames > 0)
                 _litFrames--;
+
+            float now = Time.realtimeSinceStartup;
+            Material skybox = RenderSettings.skybox;
+            Light sun = RenderSettings.sun;
+            Vector3 sunDir = sun != null ? sun.transform.forward : Vector3.down;
+
+            if (_litFrames > 0)
+            {
+                // Invalidate cached snapshot during lightning so the first calm frame after the
+                // flash forces a full 6-face refresh instead of leaving the flash baked in.
+                _dirtyStateValid = false;
+                _pendingFaces = 6;
+            }
+            else if (_facesDone >= 6)
+            {
+                bool matchMissing = Match != null && MatchMap != null
+                    && (_matched == null || !_matched.IsCreated() || _matched.width != _size || _matchedMap != MatchMap || _matchedFaces < 6);
+                bool dirty = !_dirtyStateValid
+                    || matchMissing
+                    || (now - _lastRenderAt) >= MaxIdleInterval
+                    || skybox != _lastSkybox
+                    || Vector3.Dot(sunDir, _lastSunDir) < 0.99998f
+                    || (position - _lastPosition).sqrMagnitude >= 64f
+                    || Mathf.Abs(dusk - _lastDusk) > 0.002f
+                    || DrawsClouds != _lastClouds
+                    || DrawsDistantClouds != _lastDistantClouds
+                    || util != _lastUtil
+                    || Fog != _lastFog
+                    || Mathf.Abs(FogFar - _lastFogFar) > 1f
+                    || Match != _lastMatch
+                    || MatchMap != _lastMatchMap;
+                if (dirty)
+                {
+                    _pendingFaces = 6;
+                    _dirtyStateValid = true;
+                    _lastRenderAt = now;
+                    _lastSkybox = skybox;
+                    _lastSunDir = sunDir;
+                    _lastPosition = position;
+                    _lastDusk = dusk;
+                    _lastClouds = DrawsClouds;
+                    _lastDistantClouds = DrawsDistantClouds;
+                    _lastUtil = util;
+                    _lastFog = Fog;
+                    _lastFogFar = FogFar;
+                    _lastMatch = Match;
+                    _lastMatchMap = MatchMap;
+                }
+                else if (_pendingFaces <= 0)
+                {
+                    Problem = "";
+                    if (Match != null && MatchMap != null && _matched != null)
+                    {
+                        MatchProblem = "";
+                        Matching = true;
+                        Shader.SetGlobalTexture(GlobalName, _matched);
+                        return;
+                    }
+                    ReleaseMatched();
+                    Shader.SetGlobalTexture(GlobalName, _cube);
+                    return;
+                }
+            }
+
             int count = _facesDone < 6 || _litFrames > 0 ? 6 : Mathf.Clamp(facesPerFrame, 1, 6);
             int mask = 0;
             for (int i = 0; i < count; i++)
@@ -258,7 +340,29 @@ namespace RealGlass.Glass
                 return;
             }
 
+            bool wasWarming = _facesDone < 6;
             _facesDone = Mathf.Min(_facesDone + count, 6);
+            if (wasWarming && _facesDone >= 6 && _litFrames == 0)
+            {
+                _dirtyStateValid = true;
+                _pendingFaces = 0;
+                _lastRenderAt = now;
+                _lastSkybox = skybox;
+                _lastSunDir = sunDir;
+                _lastPosition = position;
+                _lastDusk = dusk;
+                _lastClouds = DrawsClouds;
+                _lastDistantClouds = DrawsDistantClouds;
+                _lastUtil = util;
+                _lastFog = Fog;
+                _lastFogFar = FogFar;
+                _lastMatch = Match;
+                _lastMatchMap = MatchMap;
+            }
+            else if (_pendingFaces > 0)
+            {
+                _pendingFaces = Mathf.Max(0, _pendingFaces - count);
+            }
             Problem = "";
             if (Match != null && MatchMap != null)
             {
@@ -568,6 +672,8 @@ namespace RealGlass.Glass
 
             _size = 0;
             _facesDone = 0;
+            _dirtyStateValid = false;
+            _pendingFaces = 0;
         }
 
         public void Destroy()
