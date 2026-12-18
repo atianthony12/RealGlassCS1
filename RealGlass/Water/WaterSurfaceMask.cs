@@ -96,6 +96,15 @@ namespace RealGlass.Water
         /// <summary>Its height, or 0.</summary>
         public int RefusedHeight { get { return _refusedHeight; } }
 
+        /// <summary>The copies never grow past the screen's size, whatever the render's (Metal; the editor's tests switch it).</summary>
+        public static bool ScreenAtMost = !MergesDepth;
+
+        /// <summary>The width of a larger render the copies stay the screen's size for (<see cref="ScreenAtMost"/>), or 0.</summary>
+        public int HeldWidth { get; private set; }
+
+        /// <summary>Its height, or 0.</summary>
+        public int HeldHeight { get; private set; }
+
         /// <summary>The most pixels a copy may have: the editor's tests lower it to stand in for a failed allocation.</summary>
         public static long Limit = long.MaxValue;
 
@@ -140,11 +149,13 @@ namespace RealGlass.Water
             // neighbour's depth. A target on the camera now is what it renders into next; without
             // one, the size it last rendered at (the frame after a change of size still has the old one).
             bool rendered = _renderWidth > 0 && camera.targetTexture == null;
-            // On macOS Metal, Retina/supersampled offscreen render targets (e.g. 2x scale = 4x pixels)
-            // make the RFloat+Depth and ARGBHalf water copies very expensive per frame; stay at screen
-            // resolution when the caller has not overridden Limit.
-            if (rendered && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Metal && Limit == long.MaxValue
-                && (long)_renderWidth * _renderHeight > (long)camera.pixelWidth * camera.pixelHeight)
+            // On Metal never larger than the screen: nothing is merged into the depth texture there, so no
+            // later pass reads them pixel for pixel, and at twice the screen's size they cost a Mac tens of
+            // ms a frame with water all over the view (thedevdavid's pull request 4).
+            bool held = rendered && ScreenAtMost && (long)_renderWidth * _renderHeight > (long)camera.pixelWidth * camera.pixelHeight;
+            HeldWidth = held ? _renderWidth : 0;
+            HeldHeight = held ? _renderHeight : 0;
+            if (held)
                 rendered = false;
             // Unless they could not be made at that size: the screen's then, as before.
             if (rendered && _renderWidth == _refusedWidth && _renderHeight == _refusedHeight)

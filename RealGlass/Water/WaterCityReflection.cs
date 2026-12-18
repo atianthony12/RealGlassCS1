@@ -98,6 +98,7 @@ namespace RealGlass.Water
         private int _depthWidth, _depthHeight;
         private bool _depthScaled;
         private int _refusedWidth, _refusedHeight;
+        private int _heldWidth, _heldHeight;
         private bool _addedDepth;
         private bool _loggedWater;
 
@@ -429,6 +430,16 @@ namespace RealGlass.Water
                 if (_refusedWidth > 0)
                     Log.Warn("water: its depth copies could not be made at the render's size (" + _refusedWidth + " x " + _refusedHeight +
                              "): they stay the screen's size, and thin lines can show round whatever stands against the far background");
+            }
+            if (_surface.HeldWidth != _heldWidth || _surface.HeldHeight != _heldHeight)
+            {
+                _heldWidth = _surface.HeldWidth;
+                _heldHeight = _surface.HeldHeight;
+                if (_heldWidth > 0)
+                    Log.Msg("water: the camera renders at " + _heldWidth + " x " + _heldHeight + " (another mod renders it into its own target): the water's " +
+                            "depth copies stay the screen's size, " + camera.pixelWidth + " x " + camera.pixelHeight + " (" + SystemInfo.graphicsDeviceType + ")");
+                else
+                    Log.Msg("water: the camera no longer renders larger than the screen");
             }
             if (depth == null || camera.targetTexture != null || (depth.width == _depthWidth && depth.height == _depthHeight))
                 return;

@@ -290,6 +290,41 @@ public static class WaterSurfaceTest
             after.Release();
         }
 
+        // Metal's cap, switched on here: a render larger than the screen leaves the copies at the screen's size, the
+        // water and the scene behind it in them at the same place; a smaller one they follow as ever.
+        WaterSurfaceMask.ScreenAtMost = true;
+        foreach (float factor in new[] { 2f, 1.5f, 0.5f })
+        {
+            int width = Mathf.RoundToInt(screenWidth * factor), height = Mathf.RoundToInt(screenHeight * factor);
+            var target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGBFloat);
+            target.Create();
+            afterProbe.Clear();
+            truthProbe.Clear();
+            Vector3 seaAt = Vector3.zero;
+            for (int frame = 1; frame <= 3; frame++)
+            {
+                Record(mask, mesh, left, right, block);
+                mask.Attach(camera);
+                camera.targetTexture = target;
+                seaAt = camera.WorldToViewportPoint(sea);
+                camera.Render();
+                if (frame == 3)
+                    camera.Render();
+                camera.targetTexture = null;
+            }
+            bool larger = factor > 1f;
+            int wantWidth = larger ? screenWidth : width, wantHeight = larger ? screenHeight : height;
+            string name = "never larger than the screen (Metal), the render x" + factor.ToString("0.00");
+            float seaEye = At(Read(mask.Texture), mask.Texture.width, mask.Texture.height, seaAt).r;
+            Check(name + ": the copies' size", mask.Texture.width == wantWidth && mask.Texture.height == wantHeight && mask.SceneDepth.width == wantWidth &&
+                  mask.HeldWidth == (larger ? width : 0) && mask.HeldHeight == (larger ? height : 0) && mask.RefusedWidth == 0,
+                  mask.Texture.width + " x " + mask.Texture.height + ", held for " + mask.HeldWidth + " x " + mask.HeldHeight);
+            Check(name + ": the water surface where it stands", seaEye > 0f && Mathf.Abs(seaEye - seaAt.z) < 0.01f * seaAt.z,
+                  seaEye.ToString("F3") + " m, the sea " + seaAt.z.ToString("F3") + " m");
+            target.Release();
+        }
+        WaterSurfaceMask.ScreenAtMost = false;
+
         // Copies that cannot be made at the size of the render (video memory, at a high factor) stay
         // the size of the screen: the water goes on, the surface still in the depth texture.
         {
