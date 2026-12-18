@@ -140,6 +140,12 @@ namespace RealGlass.Water
             // neighbour's depth. A target on the camera now is what it renders into next; without
             // one, the size it last rendered at (the frame after a change of size still has the old one).
             bool rendered = _renderWidth > 0 && camera.targetTexture == null;
+            // On macOS Metal, Retina/supersampled offscreen render targets (e.g. 2x scale = 4x pixels)
+            // make the RFloat+Depth and ARGBHalf water copies very expensive per frame; stay at screen
+            // resolution when the caller has not overridden Limit.
+            if (rendered && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Metal && Limit == long.MaxValue
+                && (long)_renderWidth * _renderHeight > (long)camera.pixelWidth * camera.pixelHeight)
+                rendered = false;
             // Unless they could not be made at that size: the screen's then, as before.
             if (rendered && _renderWidth == _refusedWidth && _renderHeight == _refusedHeight)
                 rendered = false;
