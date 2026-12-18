@@ -631,7 +631,7 @@
   <String key="SkyCubeSize.Label">Detalle del cielo</String>
 
   <String key="SkyCubeRate.Label">Actualización del cielo</String>
-  <String key="SkyCubeRate.Tooltip">Lados del cielo en vivo redibujados en cada fotograma. 6: todos.</String>
+  <String key="SkyCubeRate.Tooltip">Máximo de lados del cielo en vivo redibujados por fotograma. 6: todos.</String>
 
   <String key="Group.Diagnostics">Diagnóstico</String>
 

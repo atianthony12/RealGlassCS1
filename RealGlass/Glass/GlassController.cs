@@ -79,6 +79,7 @@ namespace RealGlass.Glass
         private float _stillSince;
         private const float GainStillSeconds = 2f;
         private int _frames;
+        private int _skySides;      // sides of the live sky redrawn since ResetCounters
         private float _frameTime;
         private int _lastNear, _lastLod, _lastFar;
         private Camera _watched;
@@ -424,9 +425,13 @@ namespace RealGlass.Glass
             int rate = Settings.IsInitialised ? Settings.SkyCubeRate.value : 1;
             float dusk = GlassUniforms.Dusk(f.SunY, p.SkyDusk);
             part = FrameSpikes.Start();
+            _sky.OnChange = true;
+            _sky.CloudsMove = CloudsMove;
+            _sky.ToSun = new Vector3(f.SunX, f.SunY, f.SunZ);
             _sky.Update(p.SkySource == 0, size, rate, Shader.GetGlobalTexture("_EnvironmentCubemap"), camera.transform.position, p.SkyClouds,
                         true, _util, dusk);
             FrameSpikes.End(FrameSpikes.Work.Sky, part);
+            _skySides += p.SkySource == 0 ? _sky.SidesDrawn : 0;
             if (_sky.DrawsClouds != _loggedClouds)
             {
                 _loggedClouds = _sky.DrawsClouds;
@@ -554,7 +559,7 @@ namespace RealGlass.Glass
                                " Procedural Objects" : "") + " draws a second (" + GlassDraw.NearSkipped / 5 + " near skipped: not glass-capable); " +
                            "frame " + ms.ToString("F1") + " ms; copy " + (copied ? _screen.Width + "x" + _screen.Height : "OFF " + _screen.Problem) +
                            (copied ? (_screen.Finished ? " + the finished picture" : " (no finished picture)") : "") +
-                           "; sky " + (p.SkySource == 0 ? _sky.FacesDone + "/6 faces " + _sky.Mips + " mips" + (_sky.DrawsClouds ? " with clouds" : "") +
+                           "; sky " + (p.SkySource == 0 ? _sky.FacesDone + "/6 faces (" + _skySides + " redrawn in " + _frames + " frames) " + _sky.Mips + " mips" + (_sky.DrawsClouds ? " with clouds" : "") +
                                (_sky.DrawsDistantClouds ? " + distant clouds" : "") + (_sky.CloudAlpha ? ", x" + dusk.ToString("F2") + " at dusk" : "") +
                                (_sky.Problem.Length > 0 ? " " + _sky.Problem : "") : "the game's map") +
                            "; daylight " + GlassUniforms.Daylight(f.SunY).ToString("F2") + ", sun " +
@@ -628,7 +633,20 @@ namespace RealGlass.Glass
             Props.PropGlassDraw.Props = Props.PropGlassDraw.Draws = 0;
             _lastNear = _lastLod = _lastFar = 0;
             _frames = 0;
+            _skySides = 0;
             _frameTime = 0f;
+        }
+
+        /// <summary>
+        /// True while Volumetric Weather's clouds drift: they move on the simulation's time, so not while it is paused.
+        /// </summary>
+        internal static bool CloudsMove
+        {
+            get
+            {
+                return !Singleton<SimulationManager>.exists ||
+                       !(Singleton<SimulationManager>.instance.SimulationPaused || Singleton<SimulationManager>.instance.ForcedSimulationPaused);
+            }
         }
 
         /// <summary>

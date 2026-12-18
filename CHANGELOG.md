@@ -34,6 +34,12 @@ the mod's name in the game.
   between the other tower and the sky. While the camera stands still, the reflections now settle instead.
   A moving camera is unchanged.
 
+### Changed
+
+- The live sky in the glass and the water is redrawn only as it changes, not in full every frame: less work
+  for the graphics card, above all on a Mac with Volumetric Weather's clouds. *Sky updates* (Options) is now
+  the most sides a frame redraws. Thanks to thedevdavid.
+
 ## 2.0.2 — 2026-11-27
 
 ### Added

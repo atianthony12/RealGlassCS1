@@ -616,7 +616,7 @@
   <String key="SkyCubeSize.Label">天空细节</String>
 
   <String key="SkyCubeRate.Label">天空更新</String>
-  <String key="SkyCubeRate.Tooltip">每帧重绘的实时天空面数。6：全部。</String>
+  <String key="SkyCubeRate.Tooltip">每帧最多重绘的实时天空面数。6：全部。</String>
 
   <String key="Group.Diagnostics">诊断</String>
 

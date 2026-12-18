@@ -173,6 +173,7 @@ public static class WaterCubeTest
             fails += Expect(output, "map off: the live cube bound again", !glassSky.Matching && (object)glassSky.Cube == (object)liveCube &&
                                                                           Shader.GetGlobalTexture("_RGWaterSkyCube") == liveCube);
             glassSky.Destroy();
+            fails += Refresh(output, sky, live, mapA, match);
         }
         catch (Exception e)
         {
@@ -182,6 +183,99 @@ public static class WaterCubeTest
 
         output.AppendLine(fails == 0 ? "MATCHED MAP TEST OK" : "MATCHED MAP TEST FAILED " + fails);
         File.WriteAllText(Path.Combine(dir, "cube-match-output.txt"), output.ToString());
+    }
+
+    /// <summary>
+    /// REDRAWN ONLY ON A CHANGE (GlassSky.OnChange, 2026-12-18): how many sides each update redraws -- a new cube,
+    /// nothing changed, the sky changed in place (seen within IdleSeconds), a camera's and a sun's jump, the sun's
+    /// own pace, clouds drifting and standing still, a flash in them, the matched map -- and that the faces read
+    /// back hold the new sky once it is redrawn.
+    /// </summary>
+    private static int Refresh(StringBuilder output, Material sky, Color[] live, Color[] other, Material match)
+    {
+        int fails = 0;
+        sky.SetTexture("_Tex", Cube(live));
+        var s = new RealGlass.Glass.GlassSky { GlobalName = "_RGTestRefresh", OnChange = true, ToSun = new Vector3(0.3f, 0.6f, 0.2f) };
+        Vector3 at = Vector3.zero;
+        bool clouds = false;
+        Func<int, string> run = n =>
+        {
+            var drawn = new StringBuilder();
+            for (int i = 0; i < n; i++)
+            {
+                s.Update(true, 16, 4, null, at, clouds, false, null, 1f);
+                drawn.Append(i > 0 ? " " : "").Append(s.SidesDrawn);
+            }
+            return drawn.ToString();
+        };
+        Action<string, int, string> sides = (what, n, want) =>
+        {
+            string got = run(n);
+            fails += Expect(output, "refresh, " + what + ": sides redrawn " + got + " (want " + want + ")", got == want);
+        };
+        Func<Color[], bool> holds = want =>
+        {
+            Color[] got = Faces6(ReadField(s, "_cube"));
+            for (int f = 0; f < 6; f++)
+                if (Mathf.Abs(got[f].r - want[f].r) + Mathf.Abs(got[f].g - want[f].g) + Mathf.Abs(got[f].b - want[f].b) > 0.02f)
+                    return false;
+            return true;
+        };
+
+        sides("a new cube, then nothing changes", 4, "6 0 0 0");
+        Color[] first = Faces6(ReadField(s, "_cube"));
+        sky.SetTexture("_Tex", Cube(other));
+        sides("the sky changed in place, at once", 2, "0 0");
+        fails += Expect(output, "refresh: the old sky kept until then", holds(first));
+        System.Threading.Thread.Sleep((int)(1000f * RealGlass.Glass.GlassSky.IdleSeconds) + 100);
+        sides("the sky changed in place, a second later", 8, "1 1 1 1 1 1 0 0");
+        fails += Expect(output, "refresh: the new sky on every face", !holds(first));
+        fails += Expect(output, "refresh: still bound", Shader.GetGlobalTexture("_RGTestRefresh") == s.Cube && s.Problem.Length == 0);
+
+        at = new Vector3(5f, 0f, 0f);
+        sides("the camera 5 m on", 2, "0 0");
+        at = new Vector3(9f, 0f, 0f);
+        sides("the camera 9 m on", 3, "4 2 0");
+        s.ToSun = Quaternion.Euler(0.02f, 0f, 0f) * s.ToSun;
+        sides("the sun 0.02 degrees on", 2, "0 0");
+        s.ToSun = Quaternion.Euler(0.3f, 0f, 0f) * s.ToSun;
+        sides("the sun 0.3 degrees on", 7, "1 1 1 1 1 1 0");
+        s.ToSun = Quaternion.Euler(20f, 0f, 0f) * s.ToSun;
+        sides("the sun 20 degrees on", 3, "4 2 0");
+
+        GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        box.name = RealGlass.Glass.GlassSky.CloudVolumeName;
+        var material = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Editor/PreviewClouds.shader"));
+        material.SetFloat("_FlashCount", 0f);
+        box.GetComponent<MeshRenderer>().sharedMaterial = material;
+        box.transform.localScale = Vector3.one * 9000f;
+        clouds = true;
+        sides("clouds come, the city paused", 3, "4 2 0");
+        s.CloudsMove = true;
+        sides("the clouds drift", 8, "1 1 1 1 1 1 1 1");
+        s.CloudsMove = false;
+        sides("paused again: the round finished, then nothing", 6, "1 1 1 1 0 0");
+        material.SetFloat("_FlashCount", 1f);
+        sides("a flash in the clouds", 2, "6 6");
+        material.SetFloat("_FlashCount", 0f);
+        sides("the flash over", 4, "6 6 0 0");
+        clouds = false;
+        sides("clouds gone", 3, "4 2 0");
+        UnityEngine.Object.DestroyImmediate(box);
+
+        s.Match = match;
+        s.MatchMap = Cube(live, true);
+        sides("the game's map matched: twice round", 4, "4 4 4 0");
+        fails += Expect(output, "refresh: the matched map stays bound while nothing is redrawn", s.Matching && Shader.GetGlobalTexture("_RGTestRefresh") == s.Cube);
+        s.Match = null;
+        s.MatchMap = null;
+        sides("the live sky again", 3, "4 2 0");
+        fails += Expect(output, "refresh: the live cube bound", !s.Matching && Shader.GetGlobalTexture("_RGTestRefresh") == ReadField(s, "_cube"));
+        s.OnChange = false;
+        sides("every frame (off)", 3, "4 4 4");
+        s.Destroy();
+        sky.SetTexture("_Tex", Cube(live));
+        return fails;
     }
 
     private static int Expect(StringBuilder output, string what, bool ok)

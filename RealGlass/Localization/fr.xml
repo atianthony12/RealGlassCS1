@@ -631,7 +631,7 @@
   <String key="SkyCubeSize.Label">Détail du ciel</String>
 
   <String key="SkyCubeRate.Label">Mises à jour du ciel</String>
-  <String key="SkyCubeRate.Tooltip">Faces du ciel en direct redessinées à chaque image. 6 : toutes.</String>
+  <String key="SkyCubeRate.Tooltip">Maximum de faces du ciel en direct redessinées par image. 6 : toutes.</String>
 
   <String key="Group.Diagnostics">Diagnostic</String>
 

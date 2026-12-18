@@ -52,7 +52,8 @@ namespace RealGlass.Glass
         /// clouds, as on screen (2026-11-18, the author: "Lightning strikes should reflect in Real Glass's
         /// water"); while one shows, or a flash lights the clouds (any Volumetric Weather version), and for
         /// <see cref="LitTail"/> frames after, all six faces are rendered each frame. The water's sky only: the
-        /// glass's cube alpha is the clouds' opacity, which an additive bolt would spoil.
+        /// glass's cube alpha is the clouds' opacity, which an additive bolt would spoil (a flash in the clouds it
+        /// follows too: <see cref="OnChange"/>).
         /// </summary>
         public bool Bolts;
 
@@ -122,23 +123,45 @@ namespace RealGlass.Glass
         private int _nextFace;
         private int _facesDone;
 
-        // Dirty-gating after initial 6-face warmup: avoids redundant per-frame RenderToCubemap
-        // passes and Metal generateMipmapsForTexture blits while sky/sun/camera/inputs are static.
-        private const float MaxIdleInterval = 4.0f;
-        private bool _dirtyStateValid;
-        private int _pendingFaces;
-        private float _lastRenderAt;
-        private Material _lastSkybox;
-        private Vector3 _lastSunDir;
-        private Vector3 _lastPosition;
-        private float _lastDusk;
-        private bool _lastClouds;
-        private bool _lastDistantClouds;
-        private Material _lastUtil;
-        private Material _lastFog;
-        private float _lastFogFar;
-        private Material _lastMatch;
-        private Texture _lastMatchMap;
+        /// <summary>
+        /// Redraw the cube only when what it shows changes (the idea: thedevdavid's pull request 4; a side of the
+        /// cube with clouds in it costs a Mac over 2 ms), in place of facesPerFrame sides every frame. Off: every
+        /// frame, as the previews and the tests that change the sky between two updates want it. While on:
+        /// - a jump (a new sky, material or map, clouds coming or going, the camera <see cref="JumpMetres"/> away,
+        ///   the sun <see cref="SunJump"/> away, dusk with it): all six sides, facesPerFrame a frame;
+        /// - a slow change (clouds drifting: <see cref="CloudsMove"/>; the sun's own pace): one side a frame, so
+        ///   nothing is seen to step;
+        /// - nothing seen to change: once every <see cref="IdleSeconds"/>, a side a frame, for what is not watched
+        ///   (the game's sky material and fog are changed in place: the weather, another mod's sliders);
+        /// - lightning: all six every frame, either way.
+        /// </summary>
+        public bool OnChange;
+
+        /// <summary>While <see cref="OnChange"/>: the clouds drift now (the simulation runs; a paused city's stand still).</summary>
+        public bool CloudsMove;
+
+        /// <summary>While <see cref="OnChange"/>: towards the game's sun (any length; only its changes count).</summary>
+        public Vector3 ToSun;
+
+        /// <summary>Sides of the cube the last <see cref="Update"/> redrew.</summary>
+        public int SidesDrawn { get; private set; }
+
+        public const float IdleSeconds = 1f, JumpMetres = 8f;
+
+        /// <summary>The sun's move, as the distance between two unit vectors: 0.1 degree is followed, 2 degrees is a jump.</summary>
+        public const float SunCreep = 0.00175f, SunJump = 0.035f;
+
+        private const float DuskCreep = 0.002f, DuskJump = 0.05f;
+
+        // The sides still to redraw, how many a frame, and what the sky was when they were asked for.
+        private int _pending;
+        private int _pendingRate;
+        private float _seenAt;
+        private Material _seenSkybox, _seenUtil, _seenFog, _seenMatch;
+        private Texture _seenMatchMap;
+        private Vector3 _seenSun, _seenPosition;
+        private float _seenDusk, _seenFogFar;
+        private bool _seenClouds, _seenDistant;
 
         private CommandBuffer _buffer;
         private MaterialPropertyBlock _cloudBlock;
@@ -189,8 +212,8 @@ namespace RealGlass.Glass
         public Texture Cube { get { return Matching && _matched != null ? (Texture)_matched : _cube; } }
 
         /// <summary>
-        /// live: our cube of the skybox at size x size per face, facesPerFrame faces refreshed now,
-        /// with the clouds in it when clouds is set and there are clouds to draw (and the distant
+        /// live: our cube of the skybox at size x size per face, facesPerFrame faces refreshed now
+        /// (while <see cref="OnChange"/>: at most, and only when needed), with the clouds in it when clouds is set and there are clouds to draw (and the distant
         /// clouds when distantClouds is set too); else gameMap (the game's _EnvironmentCubemap) is
         /// bound as it is. util: GlassUtil, for the sky's light x dusk under the clouds and the
         /// alpha they leave (null: the skybox as it is, alpha undefined -- the water's sky).
@@ -255,78 +278,24 @@ namespace RealGlass.Glass
             // until then only a drawn BOLT asked for six, so a flash in the clouds with no bolt drawn (most of
             // a storm's light, and a bolt's own dark flicker frames) lit the water's sky two faces at a time
             // and left it lit on the faces not yet redrawn.
-            bool flash = Bolts && BoltsDrawn == 0 && Flashing();
+            // The glass's sky too while it is redrawn only on a change: it would miss a flash.
+            bool flash = (Bolts || OnChange) && BoltsDrawn == 0 && Flashing();
             if (flash)
                 FlashFollowed = true;
-            if (Bolts && (BoltsDrawn > 0 || flash))
+            if (BoltsDrawn > 0 || flash)
                 _litFrames = LitTail + 1;
             else if (_litFrames > 0)
                 _litFrames--;
 
-            float now = Time.realtimeSinceStartup;
-            Material skybox = RenderSettings.skybox;
-            Light sun = RenderSettings.sun;
-            Vector3 sunDir = sun != null ? sun.transform.forward : Vector3.down;
-
-            if (_litFrames > 0)
+            int count = SidesNow(Mathf.Clamp(facesPerFrame, 1, 6), position, util, dusk);
+            SidesDrawn = count;
+            if (count == 0)
             {
-                // Invalidate cached snapshot during lightning so the first calm frame after the
-                // flash forces a full 6-face refresh instead of leaving the flash baked in.
-                _dirtyStateValid = false;
-                _pendingFaces = 6;
-            }
-            else if (_facesDone >= 6)
-            {
-                bool matchMissing = Match != null && MatchMap != null
-                    && (_matched == null || !_matched.IsCreated() || _matched.width != _size || _matchedMap != MatchMap || _matchedFaces < 6);
-                bool dirty = !_dirtyStateValid
-                    || matchMissing
-                    || (now - _lastRenderAt) >= MaxIdleInterval
-                    || skybox != _lastSkybox
-                    || Vector3.Dot(sunDir, _lastSunDir) < 0.99998f
-                    || (position - _lastPosition).sqrMagnitude >= 64f
-                    || Mathf.Abs(dusk - _lastDusk) > 0.002f
-                    || DrawsClouds != _lastClouds
-                    || DrawsDistantClouds != _lastDistantClouds
-                    || util != _lastUtil
-                    || Fog != _lastFog
-                    || Mathf.Abs(FogFar - _lastFogFar) > 1f
-                    || Match != _lastMatch
-                    || MatchMap != _lastMatchMap;
-                if (dirty)
-                {
-                    _pendingFaces = 6;
-                    _dirtyStateValid = true;
-                    _lastRenderAt = now;
-                    _lastSkybox = skybox;
-                    _lastSunDir = sunDir;
-                    _lastPosition = position;
-                    _lastDusk = dusk;
-                    _lastClouds = DrawsClouds;
-                    _lastDistantClouds = DrawsDistantClouds;
-                    _lastUtil = util;
-                    _lastFog = Fog;
-                    _lastFogFar = FogFar;
-                    _lastMatch = Match;
-                    _lastMatchMap = MatchMap;
-                }
-                else if (_pendingFaces <= 0)
-                {
-                    Problem = "";
-                    if (Match != null && MatchMap != null && _matched != null)
-                    {
-                        MatchProblem = "";
-                        Matching = true;
-                        Shader.SetGlobalTexture(GlobalName, _matched);
-                        return;
-                    }
-                    ReleaseMatched();
-                    Shader.SetGlobalTexture(GlobalName, _cube);
-                    return;
-                }
+                // Bound every frame all the same: the global is anyone's to set.
+                Shader.SetGlobalTexture(GlobalName, Cube);
+                return;
             }
 
-            int count = _facesDone < 6 || _litFrames > 0 ? 6 : Mathf.Clamp(facesPerFrame, 1, 6);
             int mask = 0;
             for (int i = 0; i < count; i++)
             {
@@ -337,32 +306,11 @@ namespace RealGlass.Glass
             if (!_camera.RenderToCubemap(_cube, mask))
             {
                 Problem = "RenderToCubemap failed";
+                Ask(6, 6);
                 return;
             }
 
-            bool wasWarming = _facesDone < 6;
             _facesDone = Mathf.Min(_facesDone + count, 6);
-            if (wasWarming && _facesDone >= 6 && _litFrames == 0)
-            {
-                _dirtyStateValid = true;
-                _pendingFaces = 0;
-                _lastRenderAt = now;
-                _lastSkybox = skybox;
-                _lastSunDir = sunDir;
-                _lastPosition = position;
-                _lastDusk = dusk;
-                _lastClouds = DrawsClouds;
-                _lastDistantClouds = DrawsDistantClouds;
-                _lastUtil = util;
-                _lastFog = Fog;
-                _lastFogFar = FogFar;
-                _lastMatch = Match;
-                _lastMatchMap = MatchMap;
-            }
-            else if (_pendingFaces > 0)
-            {
-                _pendingFaces = Mathf.Max(0, _pendingFaces - count);
-            }
             Problem = "";
             if (Match != null && MatchMap != null)
             {
@@ -371,6 +319,7 @@ namespace RealGlass.Glass
                     // The live sky instead, this frame: the water keeps its sky (a Problem would hide it).
                     Matching = false;
                     MatchProblem = "RenderToCubemap failed";
+                    Ask(6, 6);
                     Shader.SetGlobalTexture(GlobalName, _cube);
                     return;
                 }
@@ -382,6 +331,73 @@ namespace RealGlass.Glass
 
             ReleaseMatched();
             Shader.SetGlobalTexture(GlobalName, _cube);
+        }
+
+        /// <summary>
+        /// How many sides this update redraws (<see cref="OnChange"/> says when): 6 for a new cube and in
+        /// lightning, 0 when nothing is left to redraw.
+        /// </summary>
+        private int SidesNow(int rate, Vector3 position, Material util, float dusk)
+        {
+            if (_facesDone < 6 || _litFrames > 0)
+            {
+                See(position, util, dusk);
+                _pending = 0;
+                return 6;
+            }
+            if (!OnChange)
+                return rate;
+
+            bool matched = Match != null && MatchMap != null;
+            float sunMoved = (ToSun.normalized - _seenSun).sqrMagnitude, duskMoved = Mathf.Abs(dusk - _seenDusk);
+            bool jump = RenderSettings.skybox != _seenSkybox || util != _seenUtil || Fog != _seenFog ||
+                        Match != _seenMatch || MatchMap != _seenMatchMap ||
+                        (matched && (_matched == null || !_matched.IsCreated())) ||
+                        DrawsClouds != _seenClouds || DrawsDistantClouds != _seenDistant ||
+                        (position - _seenPosition).sqrMagnitude >= JumpMetres * JumpMetres ||
+                        sunMoved >= SunJump * SunJump || duskMoved >= DuskJump;
+            if (jump)
+            {
+                // The matched map twice round: its brightness is the whole live cube's, which the first
+                // round's early sides are drawn before the end of.
+                Ask(matched ? 12 : 6, rate);
+                See(position, util, dusk);
+            }
+            else if (_pending <= 0 &&
+                     ((CloudsMove && (DrawsClouds || DrawsDistantClouds)) ||
+                      sunMoved >= SunCreep * SunCreep || duskMoved >= DuskCreep ||
+                      Mathf.Abs(FogFar - _seenFogFar) > 0.01f * _seenFogFar ||
+                      Time.realtimeSinceStartup - _seenAt >= IdleSeconds))
+            {
+                Ask(6, 1);
+                See(position, util, dusk);
+            }
+
+            int count = Mathf.Min(_pending, _pendingRate);
+            _pending -= count;
+            return count;
+        }
+
+        private void Ask(int sides, int rate)
+        {
+            _pending = sides;
+            _pendingRate = rate;
+        }
+
+        private void See(Vector3 position, Material util, float dusk)
+        {
+            _seenAt = Time.realtimeSinceStartup;
+            _seenSkybox = RenderSettings.skybox;
+            _seenUtil = util;
+            _seenFog = Fog;
+            _seenMatch = Match;
+            _seenMatchMap = MatchMap;
+            _seenSun = ToSun.normalized;
+            _seenPosition = position;
+            _seenDusk = dusk;
+            _seenFogFar = FogFar;
+            _seenClouds = DrawsClouds;
+            _seenDistant = DrawsDistantClouds;
         }
 
         /// <summary>
@@ -672,8 +688,8 @@ namespace RealGlass.Glass
 
             _size = 0;
             _facesDone = 0;
-            _dirtyStateValid = false;
-            _pendingFaces = 0;
+            _pending = 0;
+            SidesDrawn = 0;
         }
 
         public void Destroy()

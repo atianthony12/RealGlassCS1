@@ -632,7 +632,7 @@
   <String key="SkyCubeSize.Label">Sky detail</String>
 
   <String key="SkyCubeRate.Label">Sky updates</String>
-  <String key="SkyCubeRate.Tooltip">Sides of the live sky redrawn each frame. 6: all of it.</String>
+  <String key="SkyCubeRate.Tooltip">Sides of the live sky redrawn per frame, at most. 6: all of it.</String>
 
   <String key="Group.Diagnostics">Diagnostics</String>
 

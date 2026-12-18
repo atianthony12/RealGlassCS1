@@ -48,7 +48,7 @@ namespace RealGlass.Water
         /// <summary>The live sky's cube, texels a face: blurred by the ripples anyway.</summary>
         public const int CubeSize = 128;
 
-        /// <summary>Faces of it rendered a frame (all six every three frames).</summary>
+        /// <summary>Faces of it rendered a frame when the sky changes at once; one while it changes slowly (<see cref="GlassSky.OnChange"/>).</summary>
         public const int FacesPerFrame = 2;
 
         /// <summary>The global the live cube is bound to (the shader's _RGWaterSkyCube).</summary>
@@ -332,6 +332,10 @@ namespace RealGlass.Water
                 _sky.FogFar = far;
                 _sky.Match = map != null ? _match : null;
                 _sky.MatchMap = map;
+                DayNightProperties dn = DayNightProperties.instance;
+                _sky.OnChange = true;
+                _sky.CloudsMove = GlassController.CloudsMove;
+                _sky.ToSun = dn != null && dn.m_SunLight != null ? -dn.m_SunLight.forward : Vector3.down;
                 _sky.Update(true, CubeSize, FacesPerFrame, null, eye, true, false, null, 1f);
                 if (_sky.Problem.Length > 0 || _sky.Cube == null)
                     why = "the live sky: " + (_sky.Problem.Length > 0 ? _sky.Problem : "no cube");
@@ -368,7 +372,7 @@ namespace RealGlass.Water
             if (!_shown)
             {
                 Log.Msg("water: the sky drawn on the water per pixel (Fresnel on each ripple; the live sky " + CubeSize + " px, " + FacesPerFrame +
-                        " faces a frame" + (_fog != null ? ", under the game's fog" : ", WITHOUT the game's fog (GlassUtil missing)") +
+                        " faces a frame when it changes, 1 while the clouds drift" + (_fog != null ? ", under the game's fog" : ", WITHOUT the game's fog (GlassUtil missing)") +
                         (_sky.DrawsClouds ? ", with Volumetric Weather's clouds" : "") + "; ripples averaged away from mip " +
                         start.ToString("F2") + " over " + span.ToString("F2") + ", mean square slope " + slopeVariance.ToString("F4") +
                         "); the game's own water reflects no sky meanwhile");
