@@ -18,6 +18,7 @@ The default settings were tested on a vanilla game with no LUT, so they might lo
 
 [hr][/hr]
 [h1]Compatibility[/h1]
+Works on Windows (DX11 and OpenGL), Mac and Linux.
 You can safely unsubscribe from this mod. The only data saved in your savefile is the Foam Brush paint.
 [h3]For asset creators[/h3]
 [b]In the Asset Editor, you can now press F8 for the glass panel, and ship your own configuration for your asset.[/b] It will create a [i]RealGlassDefinition.xml[/i] file that will be shipped with your asset (users can still override the settings with Alt+G).
@@ -35,16 +36,20 @@ For LOD textures, make sure to include specular for it too ([i]_lod_s[/i]), othe
 
 [hr][/hr]
 [h1]Source code[/h1]
-Open source (MIT). Includes UnifiedUILib by kianzarrin and CitiesHarmony.API by boformer, thanks to both.
+Open source (MIT): [url=https://github.com/atianthony12/RealGlassCS1]https://github.com/atianthony12/RealGlassCS1[/url]
+Includes UnifiedUILib by kianzarrin and CitiesHarmony.API by boformer, thanks to both. Full license info on the repository.
+New versions are released on GitHub first, and older versions are available too for manual installation: [url=https://github.com/atianthony12/RealGlassCS1/releases]https://github.com/atianthony12/RealGlassCS1/releases[/url]
+[h3]AI usage notice[/h3]
 This mod was made with substantial help from AI. I set the goals, made the design decisions, and did all of the in-game testing and tuning.
-[h3][url=https://github.com/atianthony12/RealGlassCS1]Open on GitHub[/url][/h3]
 
 [hr][/hr]
-[h1]Reporting a bug[/h1]
-Please include the following:
+[h1]Troubleshooting and reporting bugs[/h1]
+[b]⚠️ On Windows, DirectX 11 is required.[/b] Make sure the Steam launch arguments for the game don't have [i]-force-dx9[/i], [i]-force-d3d9[/i] or [i]-dx9[/i].
+
+To report a bug, include the following:
 [olist]
-[*][b]The game's log[/b], [i]output_log.txt[/i]. In Steam, right-click Cities: Skylines → [i]Manage → Browse local files[/i], then open the [i]Cities_Data[/i] folder. On a Mac it is [i]~/Library/Logs/Unity/Player.log[/i], on Linux [i]~/.config/unity3d/Colossal Order/Cities_Skylines/Player.log[/i].
-[*][b]The mod's own log[/b], [i]RealGlass.log[/i]. Tick [i]Detailed logging[/i] (Options → Real Glass & Water) first, then make the problem happen again. To find it, paste this into File Explorer's address bar:
+[*][b]output_log.txt[/b]: In Steam, right-click Cities: Skylines → [i]Manage → Browse local files[/i], then open the [i]Cities_Data[/i] folder. On a Mac it is [i]~/Library/Logs/Unity/Player.log[/i], on Linux [i]~/.config/unity3d/Colossal Order/Cities_Skylines/Player.log[/i].
+[*][b]RealGlass.log[/b]: Tick [i]Detailed logging[/i] (Options → Real Glass & Water) first, then make the problem happen again. To find it, paste this into File Explorer's address bar:
 [code]%LOCALAPPDATA%\Colossal Order\Cities_Skylines[/code]
 On a Mac it is in [i]~/Library/Application Support/Colossal Order/Cities_Skylines[/i], on Linux in [i]~/.local/share/Colossal Order/Cities_Skylines[/i].
 [*][b]What happened[/b]: what you did and expected, screenshots, your graphics card and your other mods.
