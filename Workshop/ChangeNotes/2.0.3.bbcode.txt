@@ -8,6 +8,7 @@
 [*]Glass reflections settle when you stop moving the camera with TAA on.
 [*]Distant buildings keep their glass, and changes to [i]Glass on LOD[/i] show up sooner.
 [*]Sub-buildings follow the main building's glass settings after you close an info view.
+[*]See-through props with glass no longer grow brighter where their panes overlap.
 [/list]
 [b]Performance and saves[/b]
 [list]

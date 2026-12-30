@@ -61,8 +61,8 @@ public static class GlassPreview
     /// </summary>
     private static bool _propOff;
     private static float _propRefl = -1f, _propClarity = -1f, _propShine;
-    /// <summary>Prop.Finished=0: the block turns _RGFinished off, so the prop mirrors this frame's scene, never last frame's picture of itself.</summary>
-    private static bool _propThisFrame;
+    /// <summary>As PropGlassDraw: the block turns _RGFinished off, so a see-through prop mirrors this frame's scene, never last frame's picture of itself. Prop.Finished=1: that picture, as 2.0.2 did.</summary>
+    private static bool _propThisFrame = true;
 
     /// <summary>Prop.Building=1: the props drawn as a building's see-through parts are (SeeThroughGlass; Prop.Refl, .Polish and .Glint still apply).</summary>
     private static bool _propBuilding;
@@ -2288,7 +2288,8 @@ public static class GlassPreview
         _propPolish = _propGlint = _propWaterStrength = -1f;
         _propRipple = Vector4.one;
         _propHasColour = false;
-        _propThisFrame = _propBuilding = false;
+        _propThisFrame = true;
+        _propBuilding = false;
         _prePassOff = false;
         if (drawGlass)
             p = Override(p, variant);

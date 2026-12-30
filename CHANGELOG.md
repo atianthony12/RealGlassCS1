@@ -45,6 +45,8 @@ the mod's name in the game.
   A moving camera is unchanged.
 - A building's own glass settings (Alt+G) could miss its sub-buildings, which kept the global glass, after an
   info view had been open. Sub-buildings now always follow their main building.
+- See-through props with glass or water on them could grow brighter and brighter where their panes overlap.
+  They now stay steady.
 
 ### Changed
 

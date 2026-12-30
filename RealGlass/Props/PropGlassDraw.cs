@@ -100,7 +100,7 @@ namespace RealGlass.Props
         private static int _chosen, _chosenLoaded;
         private static string _loggedTable;
 
-        private static int _idXys, _idSt, _idMode, _idOptics, _idTint, _idLook, _idRipples;
+        private static int _idXys, _idSt, _idMode, _idOptics, _idTint, _idLook, _idRipples, _idFinished;
         private static int _idGameDecalSize;
         private static bool _ids;
 
@@ -115,6 +115,7 @@ namespace RealGlass.Props
             _idTint = Shader.PropertyToID("_RGPropTint");
             _idLook = Shader.PropertyToID("_RGPropLook");
             _idRipples = Shader.PropertyToID("_RGPropRipples");
+            _idFinished = Shader.PropertyToID("_RGFinished");
             _idGameDecalSize = Shader.PropertyToID("_DecalSize");
             _ids = true;
         }
@@ -504,6 +505,12 @@ namespace RealGlass.Props
             Block.SetVector(_idTint, _tint[i]);
             Block.SetVector(_idLook, _look[i]);
             Block.SetVector(_idRipples, _ripples[i]);
+            // A see-through prop mirrors this frame's scene, copied before anything see-through is
+            // drawn, never last frame's finished picture (over the global of that name): where its
+            // panes overlap each adds its reflection in full, and read back from that picture the
+            // next frame it grew brighter without end. An opaque prop shows one surface a pixel.
+            if (s.SeeThrough)
+                Block.SetVector(_idFinished, Vector4.zero);
             Material material = s.SeeThrough ? SeeThrough : Opaque;
             if (_instanced)
             {
