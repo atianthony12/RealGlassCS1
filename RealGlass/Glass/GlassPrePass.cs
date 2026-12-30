@@ -241,6 +241,7 @@ namespace RealGlass.Glass
             _historyFrames = 0;
             _historyValid = false;
             _lastSeen = false;
+            _stillFrame = -1;
             _prev = 1 - _newest;
             _cur = _newest;
             // The pre-pass's two targets are globals set in the buffer (temporaries): never set them on
@@ -390,6 +391,10 @@ namespace RealGlass.Glass
             return 1f - Mathf.Clamp01((pixels - StillPixels) / (MovingPixels - StillPixels));
         }
 
+        // The frame's stillness, worked out at its first render (BeforeRender).
+        private int _stillFrame = -1;
+        private float _stillNow;
+
         private float StillnessNow(Camera camera)
         {
             Transform t = camera.transform;
@@ -413,8 +418,15 @@ namespace RealGlass.Glass
         {
             if (camera != _camera)
                 return;
-            // Every render: the camera as it renders now, against the render before.
-            float still = StillnessNow(camera);
+            // Once a frame, at its first render, against the last frame's first. A second render of the
+            // frame (two resolution mods together) stands where the first did: against that one a moving
+            // camera would read as still, and the reflections stick and smear.
+            if (_stillFrame != Frame())
+            {
+                _stillFrame = Frame();
+                _stillNow = StillnessNow(camera);
+            }
+            float still = _stillNow;
             SetInfo(still);
             Renders++;
             if (still >= 0.999f)

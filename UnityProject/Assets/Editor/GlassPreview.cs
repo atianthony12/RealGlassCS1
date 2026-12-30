@@ -566,6 +566,7 @@ public static class GlassPreview
         // The reflection pass, as the mod runs it (GlassController): GlassScreen attaches it after its copies.
         s.PrePass = new GlassPrePass(Load("Assets/RealGlass/GlassPrePass.shader"), Load("Assets/RealGlass/GlassReflection.shader"));
         s.Screen.PrePass = s.PrePass;
+        GlassPrePass.Frame = () => _frame;
 
         BuildCity(s);
         BuildLodTiers(s);
@@ -2682,6 +2683,8 @@ public static class GlassPreview
         // three frames running: what the history steadies, without the picture's edges that the
         // anti-aliasing is there for.
         bool reflStat = Env("RG_REFLSTAT", "0") == "1";
+        bool twice = Env("RG_TWICE", "0") == "1";
+        float[] twiceAt = DrFactors();
         float[][] refl = reflStat ? new float[3][] : null;
         Texture2D reflBack = null;
         double reflSum = 0.0;
@@ -2704,6 +2707,15 @@ public static class GlassPreview
             screenOk = s.Screen.Update(camera, s.Util, p.Finished, _hizOff ? 0 : q.HiZLevels);
             DrawCity(s, drawGlass);
             camera.Render();
+            // RG_TWICE=1: the frame's second render, as two resolution mods together make it; with RG_DR=f
+            // at f x the screen, so the frame has two sizes (the reflection's figure is what to read then).
+            if (twice)
+            {
+                if (twiceAt != null && twiceAt[0] != 1f)
+                    camera.targetTexture = DrTarget(s, twiceAt[0]);
+                camera.Render();
+                camera.targetTexture = s.Target;
+            }
 
             resolve.SetTexture("_HistoryTex", history);
             resolve.SetVector("_Jitter", new Vector4(jx / width, jy / height, 0f, 0f));
@@ -2823,9 +2835,13 @@ public static class GlassPreview
         return s.Readback.GetPixels();
     }
 
-    /// <summary>The game's draws, then ours, for the camera's next render.</summary>
+    /// <summary>The frames drawn so far: Unity's own count stands still inside one editor method.</summary>
+    private static int _frame;
+
+    /// <summary>The game's draws, then ours, for the camera's next render: a new frame.</summary>
     private static void DrawCity(Scene s, bool drawGlass)
     {
+        _frame++;
         s.Block.Clear();
         s.Block.SetTexture("_MainTex", s.GroundMain);
         s.Block.SetTexture("_XYSMap", s.GroundXys);
