@@ -127,7 +127,7 @@ namespace RealGlass.Glass
                 Vector3 position;
                 Quaternion rotation;
                 buffer[i].CalculateMeshPosition(out position, out rotation);
-                int id = buffer[i].m_parentBuilding != 0 ? Building.FindParentBuilding((ushort)i) : i;
+                int id = AssetMap.MainOf(buffer, i);
                 _map.AddBuilding(position, rotation, gen.m_min, gen.m_max, gen.m_heights, id);
 
                 // The facade cards (a trial): the main buildings that show their finished asset -- not a

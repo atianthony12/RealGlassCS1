@@ -123,19 +123,24 @@ namespace RealGlass.Glass
             bool editor = CreatorAsset.InEditor;
             long detections = DetectionsVersion != null ? DetectionsVersion() : 0;
             bool newDetections = detections != _seenDetections && Time.realtimeSinceStartup >= _nextDetections;
-            if (version != _seenVersion || globalKey != _seenGlobal || (editor && CreatorAsset.Info != _seenEdited) ||
-                global.ThresholdAuto != _seenAuto || (global.ThresholdAuto && newDetections) || Api.BuildingGlass.Version != _seenApi)
+            bool assetsChanged = version != _seenVersion || globalKey != _seenGlobal || (editor && CreatorAsset.Info != _seenEdited) ||
+                global.ThresholdAuto != _seenAuto || (global.ThresholdAuto && newDetections);
+            bool apiChanged = Api.BuildingGlass.Version != _seenApi;
+            if (assetsChanged || apiChanged)
             {
                 bool first = _seenVersion < 0;
                 _seenVersion = version;
                 _seenGlobal = globalKey;
                 _seenEdited = CreatorAsset.Info;
                 _seenAuto = global.ThresholdAuto;
-                _seenDetections = detections;
-                _nextDetections = Time.realtimeSinceStartup + DetectionsEvery;
+                if (assetsChanged)
+                {
+                    _seenDetections = detections;
+                    _nextDetections = Time.realtimeSinceStartup + DetectionsEvery;
+                }
                 Resolve(global);
                 first = first && DetectedAssets == 0;
-                if (LoadedAssets > 0 || !first)
+                if (assetsChanged && (LoadedAssets > 0 || !first))
                     _passLeft = Singleton<BuildingManager>.instance.m_buildings.m_buffer.Length;
                 if (first && LoadedAssets > 0 && !editor)
                     Log.Msg("assets: " + AssetRecords.Describe() + "; " + _slotOf.Count + " glasses of their own");
@@ -152,7 +157,7 @@ namespace RealGlass.Glass
             if (editor)
                 now = _textures.Set(0, CreatorAsset.Info != null ? TexelOf(CreatorAsset.Info) : AllGlobal);
 
-            if (_textures.Pending && (now || _passLeft <= 0 || ++_sinceUpload >= UploadEvery))
+            if (_textures.Pending && (apiChanged || now || _passLeft <= 0 || ++_sinceUpload >= UploadEvery))
             {
                 _textures.Upload();
                 _sinceUpload = 0;
@@ -184,7 +189,7 @@ namespace RealGlass.Glass
             for (int i = 1; i < buffer.Length; i++)
             {
                 if ((buffer[i].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) == Building.Flags.Created &&
-                    buffer[i].m_parentBuilding == 0 && buffer[i].Info == info)
+                    buffer[MainOf(buffer, i)].Info == info)
                 {
                     _textures.Set(i, texel);
                 }
@@ -228,6 +233,33 @@ namespace RealGlass.Glass
             }
         }
 
+        /// <summary>
+        /// The building whose glass this one shows: itself, or for a sub-building its main building.
+        /// </summary>
+        /// <remarks>
+        /// A sub-building's draws normally read its main building's texel, but not always
+        /// (BuildingAI.GetObjectColorIndex, IL 2026-12-29): with an info view open the game names the
+        /// sub-building itself, keeps that with the building (RefreshInstance) and doesn't take it back
+        /// when the view closes. Its own texel then has to say the same as the main building's.
+        /// </remarks>
+        internal static int MainOf(Building[] buffer, int building)
+        {
+            // The simulation can detach or delete a parent during this scan. Stay on the
+            // original building until the next scan if a link is invalid or cyclic.
+            int current = building;
+            const Building.Flags mask = Building.Flags.Created | Building.Flags.Deleted;
+            for (int depth = 0; depth < 32; depth++)
+            {
+                int parent = buffer[current].m_parentBuilding;
+                if (parent == 0)
+                    return current;
+                if (parent >= buffer.Length || parent == building || (buffer[parent].m_flags & mask) != Building.Flags.Created)
+                    return building;
+                current = parent;
+            }
+            return building;
+        }
+
         private void Scan(int budget)
         {
             Building[] buffer = Singleton<BuildingManager>.instance.m_buildings.m_buffer;
@@ -237,14 +269,11 @@ namespace RealGlass.Glass
                 int i = _next;
                 _next = _next + 1 < n ? _next + 1 : 1;
 
-                // Only main buildings: a sub-building's draws read its main building's texel. In the
-                // asset editor every building there is part of the asset being made.
+                // A sub-building's own texel holds its main building's glass (MainOf). In the asset
+                // editor every building there is part of the asset being made.
                 Color32 texel = AllGlobal;
-                if ((buffer[i].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) == Building.Flags.Created &&
-                    buffer[i].m_parentBuilding == 0)
-                {
-                    texel = TexelOf(CreatorAsset.InEditor && CreatorAsset.Info != null ? CreatorAsset.Info : buffer[i].Info);
-                }
+                if ((buffer[i].m_flags & (Building.Flags.Created | Building.Flags.Deleted)) == Building.Flags.Created)
+                    texel = TexelOf(CreatorAsset.InEditor && CreatorAsset.Info != null ? CreatorAsset.Info : buffer[MainOf(buffer, i)].Info);
 
                 _textures.Set(i, texel);
             }
@@ -682,6 +711,7 @@ namespace RealGlass.Glass
 
         public void Destroy()
         {
+            Api.BuildingGlass.ClearKinds();
             _textures.Destroy();
             _texelOf.Clear();
             _fullTexelOf.Clear();

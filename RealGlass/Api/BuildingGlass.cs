@@ -31,7 +31,7 @@ namespace RealGlass.Api
     /// the kind of rooms behind the glass, 0 homes, 1 offices, 2 shops under homes, 3 hotel, 4 leisure,
     /// 5 public, 6 industry, 7 shops under offices (they follow the Rooms tab).
     ///
-    /// Never throws. At most <see cref="Kinds"/> different (glass, rooms, threshold) at once (the rest
+    /// Never throws. At most <see cref="Kinds"/> different (glass, rooms, threshold) per frame (the rest
     /// return false). If a draw fails, the API stands down until the next city and logs it once.
     /// </remarks>
     public static class BuildingGlass
@@ -47,11 +47,13 @@ namespace RealGlass.Api
             public int Glass, Rooms;
             public float Threshold;
             public int Place;
+            public long Key;
+            public int LastFrame;
             public Vector4 ColourIndex;
             public byte Slot = AssetTextures.Global;
         }
 
-        /// <summary>The kinds asked for so far (kept for the game's run: a kind is a few bytes; the texels are set every frame).</summary>
+        /// <summary>Stable texels for active kinds. Recycle the least recently drawn when full.</summary>
         internal static readonly List<Kind> Wanted = new List<Kind>();
 
         /// <summary>Bumped when a kind is added: AssetMap resolves the glasses again (a slot for it).</summary>
@@ -101,7 +103,7 @@ namespace RealGlass.Api
 
             try
             {
-                Kind kind = KindFor(glass, rooms, threshold);
+                Kind kind = KindFor(glass, rooms, threshold, Time.frameCount);
                 if (kind == null)
                     return false;
                 if (!Finite(ground))
@@ -131,7 +133,14 @@ namespace RealGlass.Api
             return true;
         }
 
-        private static Kind KindFor(int glass, int rooms, float threshold)
+        internal static void ClearKinds()
+        {
+            ByKey.Clear();
+            Wanted.Clear();
+            Version++;
+        }
+
+        private static Kind KindFor(int glass, int rooms, float threshold, int frame)
         {
             GlassPreset preset;
             if (glass != -1 && !GlassPresets.TryGet(glass, out preset))
@@ -144,28 +153,48 @@ namespace RealGlass.Api
 
             Kind kind;
             if (ByKey.TryGetValue(key, out kind))
-                return kind;
-            if (Wanted.Count >= Kinds)
-                return null;
-
-            int place = FirstPlace + Wanted.Count;
-            if (place < 0)
-                return null;
-            int w = RenderManager.OBJECT_COLORMAP_WIDTH, h = RenderManager.OBJECT_COLORMAP_HEIGHT;
-            kind = new Kind
             {
-                Glass = glass,
-                Rooms = rooms,
-                Threshold = thresholdByte / 255f,
-                Place = place,
-                ColourIndex = new Vector4((place % w + 0.5f) / w, (place / w + 0.5f) / h, 1f, 0f),
-            };
-            Wanted.Add(kind);
+                kind.LastFrame = frame;
+                return kind;
+            }
+
+            if (Wanted.Count == Kinds)
+            {
+                // Never overwrite a texel already referenced by a draw in this frame.
+                uint oldest = 0;
+                foreach (Kind candidate in Wanted)
+                {
+                    uint age = unchecked((uint)(frame - candidate.LastFrame));
+                    if (age <= oldest)
+                        continue;
+                    oldest = age;
+                    kind = candidate;
+                }
+                if (kind == null)
+                    return null;
+                ByKey.Remove(kind.Key);
+                kind.Slot = AssetTextures.Global;
+            }
+            else
+            {
+                int place = FirstPlace + Wanted.Count;
+                if (place < 0)
+                    return null;
+                int w = RenderManager.OBJECT_COLORMAP_WIDTH, h = RenderManager.OBJECT_COLORMAP_HEIGHT;
+                kind = new Kind
+                {
+                    Place = place,
+                    ColourIndex = new Vector4((place % w + 0.5f) / w, (place / w + 0.5f) / h, 1f, 0f),
+                };
+                Wanted.Add(kind);
+            }
+            kind.Key = key;
+            kind.LastFrame = frame;
+            kind.Glass = glass;
+            kind.Rooms = rooms;
+            kind.Threshold = thresholdByte / 255f;
             ByKey[key] = kind;
             Version++;
-            Log.Msg("api: building glass of another mod -- " + (glass < 0 ? "the Glass tab's glass" : "preset " + glass) +
-                    (rooms < 0 ? ", no rooms" : ", rooms of kind " + rooms) + ", glass from a shine of " + kind.Threshold.ToString("0.00") +
-                    " (texel " + place + ")");
             return kind;
         }
 
