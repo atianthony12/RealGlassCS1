@@ -132,7 +132,9 @@ namespace RealGlass.Glass
             ISerializableData storage = _storage;
             if (!_loadedHere || storage == null || ModCopies.StoodDown || GameUpdate.Off)
                 return;
-            Write(storage);
+            // Left there: the city is no longer this copy's (ShorePaintSaveData.HandOver).
+            if (Write(storage))
+                _loadedHere = false;
         }
 
         public override void OnCreated(ISerializableData serializedData)
@@ -200,21 +202,24 @@ namespace RealGlass.Glass
             Write(serializableDataManager);
         }
 
-        private static void Write(ISerializableData storage)
+        /// <summary>The level into the storage (none known: left as it is). False when that threw.</summary>
+        private static bool Write(ISerializableData storage)
         {
             try
             {
                 if (!DirtWeather.Known)
-                    return;
+                    return true;
 
                 var data = new byte[5];
                 data[0] = Version;
                 Buffer.BlockCopy(BitConverter.GetBytes(DirtWeather.Level), 0, data, 1, 4);
                 storage.SaveData(Key, data);
+                return true;
             }
             catch (Exception e)
             {
                 Log.Error("dirt: saving how far it had built up threw; the save goes on without it", e);
+                return false;
             }
         }
     }

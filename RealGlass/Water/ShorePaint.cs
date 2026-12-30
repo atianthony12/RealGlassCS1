@@ -157,10 +157,14 @@ namespace RealGlass.Water
 
         private static volatile byte[] _kept;
 
+        // The storage never gave its answer (LoadData threw), so there is nothing to write back and no telling
+        // whether the city has paint: until a read succeeds, nothing is written or erased (Write).
+        private static volatile bool _unread;
+
         /// <summary>This city's paint could not be read: it is kept as it was, and cannot be painted.</summary>
         public static bool Keeping
         {
-            get { return _kept != null; }
+            get { return _kept != null || _unread; }
         }
 
         // The kept data is in this version's own format (1) and still unreadable: damaged, not newer.
@@ -208,14 +212,16 @@ namespace RealGlass.Water
         /// The game swaps the mod with the city open (Loader.OnCreated has the IL): this copy, going,
         /// leaves its paint in the city's storage -- what the next save would write, and what the new
         /// copy takes over -- so strokes made since the last save go across too. Main thread, from
-        /// Mod.OnDisabled, before anything is taken down.
+        /// Mod.OnDisabled, before anything is taken down. Once left there the city is no longer this
+        /// copy's: enabled again, it takes the paint over from the storage as a new copy does.
         /// </summary>
         public static void HandOver()
         {
             ISerializableData storage = _storage;
             if (!_loadedHere || storage == null || ModCopies.StoodDown || GameUpdate.Off)
                 return;
-            Write(storage, "handed over to the copy of the mod coming in");
+            if (Write(storage, "handed over to the copy of the mod coming in"))
+                _loadedHere = false;
         }
 
         public override void OnCreated(ISerializableData serializedData)
@@ -264,10 +270,12 @@ namespace RealGlass.Water
         {
             _kept = null;
             _damaged = false;
+            _unread = true;
             byte[] data = null;
             try
             {
                 data = storage.LoadData(Key);
+                _unread = false;
                 string problem;
                 ShorePaintMask mask = ShorePaint.Decode(data, out problem);
                 if (mask == null)
@@ -305,16 +313,25 @@ namespace RealGlass.Water
             Write(serializableDataManager, "saved with the city");
         }
 
-        private static void Write(ISerializableData storage, string how)
+        /// <summary>The paint into the storage. False when that threw: the storage is without this copy's last strokes.</summary>
+        private static bool Write(ISerializableData storage, string how)
         {
             try
             {
+                // Never read: an empty mask here is not "nothing painted", and erasing the key would take
+                // the player's painted shores out of the save.
+                if (_unread)
+                {
+                    Log.Warn("water: this city's painted shores were never read, so they are left in the save as they are (not " + how + ")");
+                    return true;
+                }
+
                 byte[] kept = _kept;
                 if (kept != null)
                 {
                     storage.SaveData(Key, kept);
                     Log.Msg("water: painted shores " + how + ", exactly as they were loaded (" + kept.Length + " bytes)");
-                    return;
+                    return true;
                 }
 
                 byte[] data = ShorePaint.Encode();
@@ -328,15 +345,17 @@ namespace RealGlass.Water
                             break;
                         }
                     }
-                    return;
+                    return true;
                 }
 
                 storage.SaveData(Key, data);
                 Log.Msg("water: painted shores " + how + " (" + data.Length + " bytes)");
+                return true;
             }
             catch (Exception e)
             {
                 Log.Error("water: writing the painted shores threw (" + how + "); they go on as the storage had them", e);
+                return false;
             }
         }
     }
