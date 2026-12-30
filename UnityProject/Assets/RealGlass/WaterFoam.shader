@@ -444,6 +444,7 @@ Shader "RealGlass/WaterFoam"
                 float x = max(depth, 0.0);
                 // The smooth seabed's slope (0 where the surf does not reach).
                 float beach = 0.0;
+                float2 landward = 0.0;
                 [branch]
                 if (sea > 0.001 && depth < outerDeepest)
                 {
@@ -459,6 +460,8 @@ Shader "RealGlass/WaterFoam"
                     float level = lerp(i.water.x, min(i.water.x, _RGFoamShore.z), seaAuto);
                     x = max(level - bed.x, 0.0) / sqrt(dot(bed.yz, bed.yz) + least * least);
                     beach = length(bed.yz);
+                    // The height gradient points uphill. Let the direction die away on flats.
+                    landward = bed.yz * rsqrt(dot(bed.yz, bed.yz) + least * least);
                     // The map measures from the SEA's waterline: off the sea's level it would hold the surf off.
                     if (_RGShoreMapping.w > 0.5 && seaAuto > 0.5)
                         x = ShoreCorridor(x, world.xz);
@@ -493,7 +496,10 @@ Shader "RealGlass/WaterFoam"
                     float breaks = surf * (0.45 + 0.55 * strength);
                     float broken = strength * (1.0 - smoothstep(0.8 * breaks, breaks, x)) * (1.0 - smoothstep(0.8 * deepest, deepest, depth));
                     float t = age + k * period;
-                    shoreW = Either(shoreW, broken * exp(-t / lifeB));
+                    // Retain the trailing lace through the next breaker. Taper the oldest
+                    // generation before it leaves the three-wave window.
+                    float tail = 1.0 - smoothstep(2.0 * period, 3.0 * period, t);
+                    shoreW = Either(shoreW, broken * exp(-t / (1.25 * lifeB)) * tail);
                     shoreF = Either(shoreF, broken * exp(-t / lifeA));
                     shoreB = Either(shoreB, broken * exp(-t / lifeC));
                     // The crest itself, the bore's churning front: nearly solid white for its first
@@ -511,9 +517,13 @@ Shader "RealGlass/WaterFoam"
                 // the lace, and also toward the game's two cuts wherever they come first.
                 float swash = max(_RGFoamSurf.w, 0.01);
                 float least0 = max(_RGFoamCrest.w, 1e-4);
-                float run = exp(-age / max(_RGFoamFeature.w, 0.1));
+                // Let the leading water reach the beach just before the white crest.
+                // Meet the next wave at full run instead of resetting the edge in one frame.
+                float approach = smoothstep(0.84 * period, period, age);
+                float run = lerp(exp(-age / max(_RGFoamFeature.w, 0.1)), 1.0, approach);
                 float2 lobeAt = world.xz * (1.0 / 90.0);
                 float lobes = tex2Dgrad(_RGFoamPattern, lobeAt + float2(Hash(bore + 0.9) * 3.7, Hash(bore + 0.6) * 4.1), ddx(lobeAt), ddy(lobeAt)).g;
+                lobes = lerp(lobes, 0.5, run * run);
                 float back = swash * lerp(0.08, 1.0, 1.0 - run) * (0.35 + 1.3 * lobes);
                 float front = max(_RGFoamFeature.z, 0.05);
                 float edge = smoothstep(back, back + front, x) *
@@ -565,9 +575,18 @@ Shader "RealGlass/WaterFoam"
                 shoreW = Either(shoreW * amount, crest * solid) * shoreAmount;
                 shoreF = Either(shoreF * amount, crest * solid) * shoreAmount;
                 shoreB = Either(shoreB * amount, 0.5 * spill * solid) * shoreAmount;
-                // Each bore's foam a pattern of its own (the set's place in the minute picks it).
-                float set = bore - sets * floor(bore / sets);
-                float2 boreShift = shoreW > 0.001 ? float2(Hash(set + 0.5) * 53.1, Hash(set + 0.25) * 71.3) : float2(0.0, 0.0);
+                // Follow one continuous sheet through successive breakers. Centre the fast
+                // push on crest arrival, then stretch it back seaward over the rest of the
+                // cycle. Both ends meet at rest, including the simulation minute rollover.
+                // Use the smooth front here so the crest's fine jitter cannot fold the lace.
+                float wash = frac((clock - travel) / period + along + 0.16);
+                float push = smoothstep(0.0, 0.32, wash);
+                float pull = smoothstep(0.32, 1.0, wash);
+                float coast = sea * saturate(_RGFoamShore.x) * (1.0 - smoothstep(0.10, 0.35, speed)) *
+                    (1.0 - smoothstep(0.75 * surf, surf, x)) *
+                    (1.0 - smoothstep(0.8 * deepest, deepest, depth));
+                float stroke = min(3.8, 0.95 * sqrt(x)) * (0.9 + 0.18 * sin(dot(world.xz, float2(0.43, -0.31))));
+                float2 boreShift = -landward * coast * stroke * (push - pull - 0.5);
 
                 // FAST: the flow's speed, the steeper the surface the sooner; the core fresh.
                 float fastSource = _RGFoamFast.x * smoothstep(_RGFoamFast.y, _RGFoamFast.z, speed * (1.0 + _RGFoamFast.w * steep));
@@ -601,7 +620,9 @@ Shader "RealGlass/WaterFoam"
                 float2 reachFlow = flow * _RGFoamLook.y * cycle;
                 float blend = 2.0 * abs(0.5 - f0);
                 float2 p0 = world.xz - reachFlow * (f0 - 0.5) + boreShift;
-                float2 p1 = world.xz - reachFlow * (f1 - 0.5) + boreShift + float2(17.3, 29.1);
+                // Keep both flow phases on the same lace in the surf, so slack water
+                // carries a recognizable patch back instead of dissolving into another.
+                float2 p1 = world.xz - reachFlow * (f1 - 0.5) + boreShift + float2(17.3, 29.1) * (1.0 - coast);
 
                 // The white: fresh sheets are patch-heavy and dense, old ones lace-heavy and holed.
                 float w = lerp(0.5, 0.8, share);
