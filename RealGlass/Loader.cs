@@ -135,7 +135,7 @@ namespace RealGlass
             // water, panel, button or keys. The pop-up said it at the main menu.
             if (GameUpdate.Off)
             {
-                Log.Warn("loaded: " + where + " -- Real Glass & Water is off after a game update: nothing of it runs here " +
+                Log.Warn("loaded: " + where + " -- Real Glass & Water switched itself off after a startup check failed " +
                          "(the city's saved shores and dirt are kept as they are)");
                 return;
             }

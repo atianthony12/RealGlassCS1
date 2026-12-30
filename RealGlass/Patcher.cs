@@ -22,7 +22,17 @@ namespace RealGlass
     {
         public const string HarmonyId = "realglass.glass";
 
-        private static bool _patched;
+        private static volatile bool _patched;
+
+        // Set before the first class is applied, cleared only once Harmony lists no method with a patch of
+        // ours: a half-finished install counts, and a removal that failed is tried again (RetryCleanup).
+        private static bool _cleanupPending;
+
+        // Between PatchOnReady and Unpatch: Harmony may become ready only after the mod was disabled.
+        private static bool _enabled;
+
+        private const int RemovalPasses = 2;
+
         private static string _failed = "";
         private static bool _glassFailed;
         private static bool _propsFailed;
@@ -45,14 +55,8 @@ namespace RealGlass
 
         public static void PatchOnReady()
         {
-            try
-            {
-                HarmonyHelper.DoOnHarmonyReady(Patch);
-            }
-            catch (Exception e)
-            {
-                Log.Error("Could not schedule Harmony patching.", e);
-            }
+            _enabled = true;
+            RunStartup(() => HarmonyHelper.DoOnHarmonyReady(OnReady), StartupFailed);
         }
 
         /// <summary>Prompts the player to subscribe if the Harmony mod is missing.</summary>
@@ -72,27 +76,69 @@ namespace RealGlass
             }
         }
 
-        private static void Patch()
+        // Apart from Patch, which names Harmony's types: a failure to compile it is caught here too.
+        private static void OnReady()
         {
             // Switched off by the game check (GameUpdate): nothing of ours is patched.
-            if (_patched || GameUpdate.Off)
+            if (!_enabled || _patched || GameUpdate.Off)
                 return;
 
-            // One class at a time, not PatchAll: PatchAll stops at the first class that throws, and
-            // a patch on the game's debug panel (removed since) once took every glass hook down
-            // with it (2026-09-28).
-            Harmony harmony;
-            Type[] types;
+            // A Workshop replacement gets fresh statics while Harmony still knows the old
+            // assembly's hooks. We hold ModCopies' claim, so check our ID even on first start.
+            RunStartup(() => StartClean(RetryCleanup, Patch, SwitchOff), StartupFailed);
+        }
+
+        private static void StartClean(Func<bool> cleanup, Action install, Action<string> failed)
+        {
+            _cleanupPending = true;
+            if (!cleanup())
+            {
+                failed("Harmony patches of an earlier start of the mod could not be removed");
+                return;
+            }
+            install();
+        }
+
+        private static void RunStartup(Action start, Action<string> failed)
+        {
             try
             {
-                harmony = new Harmony(HarmonyId);
-                types = typeof(Patcher).Assembly.GetTypes();
+                start();
             }
             catch (Exception e)
             {
-                Log.Error("Harmony patching failed; the glass will not be drawn.", e);
+                failed("Harmony startup failed: " + e.GetType().Name + ": " + e.Message);
+            }
+        }
+
+        private static void StartupFailed(string problem)
+        {
+            _enabled = false;
+            _patched = false;
+            RetryCleanup();
+            SwitchOff(problem);
+        }
+
+        private static void SwitchOff(string problem)
+        {
+            // No check (Mod.OnEnabled makes it first): nothing to switch off through.
+            if (GameUpdate.Current == null)
+            {
+                Log.Error(problem + "; the glass will not be drawn");
                 return;
             }
+            GameUpdate.Current.Problem(problem);
+            GameUpdate.PatchFailed();
+        }
+
+        private static void Patch()
+        {
+            // One class at a time, not PatchAll: PatchAll stops at the first class that throws, and
+            // a patch on the game's debug panel (removed since) once took every glass hook down
+            // with it (2026-09-28).
+            // Let construction and type discovery failures reach the same safeguard.
+            Harmony harmony = new Harmony(HarmonyId);
+            Type[] types = typeof(Patcher).Assembly.GetTypes();
 
             int applied = 0;
             _failed = "";
@@ -102,6 +148,7 @@ namespace RealGlass
             _waterTaken = false;
             ModsLibCS1.GameCheck check = GameUpdate.Current;
             Type otherMods = null;
+            _cleanupPending = true;
             foreach (Type type in types)
             {
                 // Every class here, at startup, the props' hooks too. Never later: applied in the
@@ -126,9 +173,11 @@ namespace RealGlass
                     applied++;
             }
 
-            if (check != null && check.UndoIfFailed(() => harmony.UnpatchAll(HarmonyId)))
+            // Not GameCheck.UndoIfFailed: it answers true whether or not its one attempt worked.
+            if (check != null && check.Failed)
             {
-                Log.Msg("Harmony patches removed (" + HarmonyId + "): the game check failed");
+                Log.Msg("Harmony: the game check failed; taking our patches out");
+                RetryCleanup();
                 GameUpdate.PatchFailed();
                 return;
             }
@@ -336,25 +385,102 @@ namespace RealGlass
             }
         }
 
+        /// <summary>
+        /// Mod.OnDisabled. Also after an install that failed: what is still in then is tried again.
+        /// Hooks that stay in all the same do nothing: the controller is gone, and each draws, notes and
+        /// writes only for a running mod.
+        /// </summary>
         public static void Unpatch()
         {
-            if (!_patched)
-                return;
-
-            try
-            {
-                new Harmony(HarmonyId).UnpatchAll(HarmonyId);
-                Log.Msg("Harmony patches removed.");
-            }
-            catch (Exception e)
-            {
-                Debug.LogException(e);
-            }
-
+            _enabled = false;
             _patched = false;
             _failed = "";
             _glassFailed = false;
             _propsFailed = false;
+            RetryCleanup();
+        }
+
+        /// <summary>Our patches taken out, if any may be in. True when none is left; else it stays pending, for the next call.</summary>
+        private static bool RetryCleanup()
+        {
+            if (!_cleanupPending)
+                return true;
+
+            bool clean;
+            bool found = false;
+            try
+            {
+                clean = RemoveOwned(OwnedMethods, method => { found = true; RemoveFrom(method); }, line => Log.Error(line));
+            }
+            catch (Exception e)
+            {
+                Log.Error("Harmony: taking our patches out threw", e);
+                clean = false;
+            }
+
+            if (clean)
+            {
+                _cleanupPending = false;
+                if (found)
+                    Log.Msg("Harmony patches removed (" + HarmonyId + ").");
+            }
+            else
+            {
+                Log.Error("Harmony: some of our patches (" + HarmonyId + ") could not be removed; they do nothing while the mod is off");
+            }
+            return clean;
+        }
+
+        // GetPatchedMethods is this ID's alone; copied, as removing changes what it walks.
+        private static MethodBase[] OwnedMethods()
+        {
+            return new List<MethodBase>(new Harmony(HarmonyId).GetPatchedMethods()).ToArray();
+        }
+
+        // Always with our ID: without it every other mod's patches on the method would go too.
+        private static void RemoveFrom(MethodBase method)
+        {
+            new Harmony(HarmonyId).Unpatch(method, HarmonyPatchType.All, HarmonyId);
+        }
+
+        /// <summary>
+        /// Every method <paramref name="owned"/> lists given to <paramref name="remove"/>, then the list read
+        /// again: true only when it is empty, never because nothing threw. A method that throws does not
+        /// keep the others from being tried. Pure (tools\test-gamecheck.ps1).
+        /// </summary>
+        private static bool RemoveOwned(Func<MethodBase[]> owned, Action<MethodBase> remove, Action<string> report)
+        {
+            for (int pass = 0; ; pass++)
+            {
+                MethodBase[] methods;
+                try
+                {
+                    methods = owned();
+                }
+                catch (Exception e)
+                {
+                    report("Harmony: could not list the methods we patch: " + e);
+                    return false;
+                }
+
+                if (methods.Length == 0)
+                    return true;
+                if (pass == RemovalPasses)
+                    return false;
+
+                foreach (MethodBase method in methods)
+                {
+                    try
+                    {
+                        remove(method);
+                    }
+                    catch (Exception e)
+                    {
+                        string name = method.DeclaringType != null ? method.DeclaringType.Name + "." + method.Name : method.Name;
+                        report("Harmony: our patch on " + name + " could not be removed: " + e);
+                    }
+                }
+            }
         }
     }
 }

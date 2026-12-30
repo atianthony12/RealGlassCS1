@@ -7,7 +7,8 @@
 #     without its line in Require fails here); Intersection Marking Tool's (another mod's) is left out;
 #   - GAMECHECK_FAIL=Real Glass & Water adds exactly one problem (the forced switch-off for testing),
 #     another mod's name none;
-#   - GameCheck itself, and GameUpdate's by-name binding test, report what they should.
+#   - GameCheck itself, and GameUpdate's by-name binding test, report what they should;
+#   - Patcher's removal of our patches says clean only when none is left.
 #
 #   dotnet build RealGlass/RealGlass.csproj -p:Deploy=false
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\test-gamecheck.ps1
@@ -238,6 +239,99 @@ Check "a patch that throws is a problem; none applied after it; undone once" ($o
 $c = NewCheck
 $script:undone = 0
 Check "nothing failed: nothing undone" (-not $c.UndoIfFailed([Action] { $script:undone++ }) -and $script:undone -eq 0) ""
+
+# 6. Patcher's own removal (RemoveOwned), Harmony's list of our methods made up: clean only when that
+# list is empty, whatever threw or did not.
+$patcher = $mod.GetType("RealGlass.Patcher", $true)
+$removeOwned = $patcher.GetMethod("RemoveOwned", $stat)
+$script:owned = New-Object 'System.Collections.Generic.List[System.Reflection.MethodBase]'
+$list = [Func[Reflection.MethodBase[]]] { return , $script:owned.ToArray() }
+function Own([int]$n) { $script:owned.Clear(); for ($i = 0; $i -lt $n; $i++) { $script:owned.Add($targets[$i]) }; $script:calls = 0; $script:lines.Clear() }
+function Clean($listed, $remove) { return $removeOwned.Invoke($null, @($listed, $remove, $sink)) }
+$works = [Action[Reflection.MethodBase]] { param($m) $script:calls++; [void]$script:owned.Remove($m) }
+$firstThrows = [Action[Reflection.MethodBase]] { param($m) $script:calls++; if ($script:calls -eq 1) { throw "made-up failure" }; [void]$script:owned.Remove($m) }
+$silent = [Action[Reflection.MethodBase]] { param($m) $script:calls++ }
+$throws = [Action[Reflection.MethodBase]] { param($m) $script:calls++; throw "made-up failure" }
+
+Own 3
+$r = Clean $list $works
+Check "removal: every method of ours, once" ($r -and $script:calls -eq 3 -and $script:lines.Count -eq 0) "$r, $($script:calls) calls"
+Own 3
+$r = Clean $list $firstThrows
+Check "removal: one that throws does not keep the others in, and is tried again" ($r -and $script:calls -eq 4 -and $script:owned.Count -eq 0 -and $script:lines.Count -eq 1) "$r, $($script:calls) calls, $($script:lines.Count) lines"
+Own 2
+$r = Clean $list $silent
+Check "removal: one that quietly does nothing is not called clean" (-not $r -and $script:calls -eq 4) "$r, $($script:calls) calls"
+Own 1
+$r = Clean $list $throws
+Check "removal: one that keeps throwing is not called clean" (-not $r -and $script:calls -eq 2) "$r, $($script:calls) calls"
+$r = Clean $list $works
+Check "removal: the next call takes it out" ($r -and $script:owned.Count -eq 0) "$r"
+$r = Clean ([Func[Reflection.MethodBase[]]] { throw "made-up failure" }) $works
+Check "removal: a list that cannot be read is not called clean" (-not $r) "$r"
+
+# Harmony ready only after the mod was disabled, or never asked for: nothing is patched.
+$patcher.GetMethod("OnReady", $stat).Invoke($null, $null)
+Check "Harmony ready with the mod disabled: nothing patched" (-not $patcher.GetProperty("IsPatched").GetValue($null, $null) -and -not $patcher.GetField("_cleanupPending", $stat).GetValue($null)) ""
+
+# A replacement DLL has no memory of its predecessor, but the old hooks can still exist.
+$pending = $patcher.GetField("_cleanupPending", $stat)
+$preflight = $patcher.GetMethod("StartClean", $stat)
+$script:installed = 0
+$install = [Action] { $script:installed++ }
+$script:lines.Clear()
+$preflight.Invoke($null, @([Func[bool]] { return (-not $pending.GetValue($null)) }, $install, $sink))
+Check "fresh assembly forces an ownership check and refuses leftover hooks" ($script:installed -eq 0 -and $script:lines.Count -eq 1 -and $pending.GetValue($null)) ""
+$preflight.Invoke($null, @([Func[bool]] { $pending.SetValue($null,$false); return $true }, $install, $sink))
+Check "clean startup installs exactly once" ($script:installed -eq 1) ""
+$script:lines.Clear()
+$guard = $patcher.GetMethod("RunStartup", $stat)
+$guard.Invoke($null, @([Action] { throw "schedule failed" }, $sink))
+$guard.Invoke($null, @([Action] { throw "type lookup failed" }, $sink))
+Check "startup exceptions reach the safeguard" ($script:lines.Count -eq 2 -and $script:lines[0] -match "schedule failed" -and $script:lines[1] -match "type lookup failed") ($script:lines -join " | ")
+
+# A single caller changes its settings over time. Retain current draws even when full.
+$api = $mod.GetType("RealGlass.Api.BuildingGlass", $true)
+$kind = $api.GetMethod("KindFor", $stat)
+$reset = $api.GetMethod("ClearKinds", $stat)
+function Get-GlassKind([int]$value, [int]$frame) {
+    $kind.Invoke($null, [object[]]@(-1, -1, [single]($value / 255.0), $frame))
+}
+$first = Get-GlassKind 102 1
+$places = @($first.Place)
+foreach ($i in 103..165) { $places += (Get-GlassKind $i 1).Place }
+Check "64 distinct places, no eviction in the same frame" (($places | Sort-Object -Unique).Count -eq 64 -and $null -eq (Get-GlassKind 166 1)) ""
+$held = Get-GlassKind 102 2
+$next = Get-GlassKind 166 2
+Check "reuse an idle place without changing a current draw" ($null -ne $next -and $held.Place -eq $places[0] -and $next.Place -ne $held.Place -and (Get-GlassKind 103 2).Place -ne $next.Place) ""
+foreach ($i in 102..230) { if ($null -eq (Get-GlassKind $i ($i + 3))) { throw "kind refused at $i" } }
+$reset.Invoke($null, $null)
+Check "city unload releases API places" ($api.GetField("Wanted",$stat).GetValue($null).Count -eq 0 -and $api.GetField("ByKey",$stat).GetValue($null).Count -eq 0) ""
+
+# Real Building structs, without a running simulation.
+$building = $asm.GetType("Building",$true)
+$buffer = [Array]::CreateInstance($building, 40)
+$flags = $building.GetField("m_flags").FieldType
+function Set-TestParent([int]$id, [int]$parent, [string]$state = "Created") {
+    $item = $buffer[$id]
+    $item.m_parentBuilding = [uint16]$parent
+    $item.m_flags = [Enum]::Parse($flags, $state)
+    $buffer[$id] = $item
+}
+$rootOf = $mod.GetType("RealGlass.Glass.AssetMap",$true).GetMethod("MainOf",$stat)
+function Get-TestRoot { $rootOf.Invoke($null, @($buffer, 1)) }
+Set-TestParent 1 2
+Set-TestParent 2 3
+Set-TestParent 3 0
+Check "nested sub-building follows the root" ((Get-TestRoot) -eq 3) ""
+Set-TestParent 3 2
+Check "cycle away from the first link stops" ((Get-TestRoot) -eq 1) ""
+Set-TestParent 2 0 "Created, Deleted"
+Check "deleted parent falls back to the sub-building" ((Get-TestRoot) -eq 1) ""
+Set-TestParent 1 99
+Check "invalid parent stays in bounds" ((Get-TestRoot) -eq 1) ""
+Set-TestParent 1 0
+Check "detached building keeps its own id" ((Get-TestRoot) -eq 1) ""
 
 ""
 if ($failed -gt 0) { "$failed FAILED"; exit 1 } else { "all passed" }

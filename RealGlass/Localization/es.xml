@@ -71,7 +71,7 @@
        options page's one line: {0} the game's version. -->
   <String key="GameUpdate.Title">{0} se ha desactivado</String>
   <String key="GameUpdate.Text">Puede que el juego se haya actualizado o que algo más impida que el mod funcione. Contáctame en el Workshop para obtener ayuda.</String>
-  <String key="GameUpdate.Options">Desactivado tras una actualización del juego ({0}). Busca una actualización en el Workshop.</String>
+  <String key="GameUpdate.Options">Se desactivó en la versión del juego {0}, quizá por una actualización del juego o por otro mod. Ajustes y partidas sin tocar.</String>
 
   <!-- The window when a part of the mod stops after an error: once a launch, then the part stays
        off until the next city. One sentence per part, then Error.Report ({0} the log file). -->

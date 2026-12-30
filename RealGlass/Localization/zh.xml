@@ -59,7 +59,7 @@
        options page's one line: {0} the game's version. -->
   <String key="GameUpdate.Title">{0} 已自行关闭</String>
   <String key="GameUpdate.Text">游戏可能已更新，或有其他原因导致此模组无法运行。如需帮助，请在创意工坊联系我。</String>
-  <String key="GameUpdate.Options">游戏更新后已关闭（{0}）。请在创意工坊查找模组更新。</String>
+  <String key="GameUpdate.Options">已在游戏版本 {0} 上自行关闭，可能是游戏更新或其他模组所致。设置和存档不受影响。</String>
 
   <!-- The window when a part of the mod stops after an error: once a launch, then the part stays
        off until the next city. One sentence per part, then Error.Report ({0} the log file). -->

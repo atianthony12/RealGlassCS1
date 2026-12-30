@@ -72,7 +72,7 @@
        options page's one line: {0} the game's version. -->
   <String key="GameUpdate.Title">{0} has switched itself off</String>
   <String key="GameUpdate.Text">The game may have been updated or something else is preventing the mod from working. Contact me on the workshop for help.</String>
-  <String key="GameUpdate.Options">Off after a game update ({0}). Look for an update on the Workshop.</String>
+  <String key="GameUpdate.Options">Switched itself off on game version {0}, possibly after a game update or because of another mod. Settings and saves untouched.</String>
 
   <!-- The window when a part of the mod stops after an error: once a launch, then the part stays
        off until the next city. One sentence per part, then Error.Report ({0} the log file). -->

@@ -85,6 +85,10 @@ namespace RealGlass.PerAsset
     {
         public static void Postfix(Package.Asset ___m_TargetAsset, string ___m_ContentPath)
         {
+            // The one hook that writes without a controller: nothing, should it outlive the mod (Patcher.Unpatch).
+            if (!Patcher.IsPatched)
+                return;
+
             try
             {
                 if (___m_TargetAsset == null || ___m_TargetAsset.package == null)
