@@ -73,7 +73,7 @@ namespace RealGlass.Glass
         private float _nextDetail;
 
         // The camera's place and since when it has not moved (Detailed logging only): the 5 s line reads the cards' gain
-        // back from the GPU -- a 60..115 ms stall at 4K (Real Light's stutter probe, 2026-12-03) -- only on a paused, still view.
+        // back from the GPU -- a 60..115 ms stall at 4K (measured 2026-12-03) -- only on a paused, still view.
         private Vector3 _stillPos;
         private Quaternion _stillRot;
         private float _stillSince;
@@ -121,13 +121,6 @@ namespace RealGlass.Glass
         {
             GlassController c = Instance;
             return c != null && info != null ? c._lodGlass.VerdictOf(info.name) : LodGlass.VerdictNotMeasured;
-        }
-
-        /// <summary>TEMPORARY (LodProbe): the LOD glass mask over an atlas rectangle.</summary>
-        public static string LodMaskProbe(Vector4 rect)
-        {
-            GlassController c = Instance;
-            return c != null ? c._lodGlass.ProbeAt(rect) : "no glass controller";
         }
 
         /// <summary>What was found of this asset's windows (RoomFit), for its building window; null outside a city or before it is measured.</summary>
