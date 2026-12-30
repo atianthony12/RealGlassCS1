@@ -3,7 +3,7 @@
 All notable changes to Real Glass & Water. The version is `Mod.Version` in `RealGlass/Mod.cs`, shown after
 the mod's name in the game.
 
-## 2.0.3 — unreleased
+## 2.0.3 — 2026-12-30
 
 ### Added
 
@@ -18,7 +18,12 @@ the mod's name in the game.
   changed. It's now rebuilt only when the coastline actually changes.
 - When the mod updated while a city was open, it stopped working in that city until you reloaded it
   (no glass, no panel, no shore painting), and the next save lost your painted shores. It now picks the
-  city back up right away, with your painted shores and dirt as they were.
+  city back up right away, with your painted shores and dirt as they were. The update from 2.0.2 itself can
+  only bring back what you last saved: save your city before it, or shores painted since then are lost.
+- If a city's painted shores couldn't be read as it loaded, the next save erased them. They now stay in the
+  save as they are.
+- If the mod switches itself off, or you disable it, it now checks that all its hooks into the game are gone
+  and tries again those that aren't.
 - With two copies of the mod enabled, the copy that stays off no longer saves over your painted shores
   and dirt.
 - With Detailed logging on, the game hitched every 5 seconds while the log read a value back from the
@@ -33,9 +38,13 @@ the mod's name in the game.
 - With TAA on and the camera still, panes along the edges of two towers facing each other could flicker
   between the other tower and the sky. While the camera stands still, the reflections now settle instead.
   A moving camera is unchanged.
+- A building's own glass settings (Alt+G) could miss its sub-buildings, which kept the global glass, after an
+  info view had been open. Sub-buildings now always follow their main building.
 
 ### Changed
 
+- Foam moves toward the beach with each wave and flows back out as the water recedes. Traces of foam
+  linger between waves.
 - The live sky in the glass and the water is redrawn only as it changes, not in full every frame: less work
   for the graphics card, above all on a Mac with Volumetric Weather's clouds. *Sky updates* (Options) is now
   the most sides a frame redraws. Thanks to thedevdavid.

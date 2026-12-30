@@ -1,0 +1,16 @@
+[h1]Version 2.0.3[/h1]
+[b]Save your city before updating from 2.0.2.[/b] If the update arrives while you're playing, only the shore painting from your last save carries over from that version.
+
+[b]Glass and water[/b]
+[list]
+[*]Foam rolls toward the beach and drifts back out with the receding water. Older foam lingers between waves.
+[*]Glass reflections settle when you stop moving the camera with TAA on.
+[*]Distant buildings keep their glass, and changes to [i]Glass on LOD[/i] show up sooner.
+[*]Sub-buildings follow the main building's glass settings after you close an info view.
+[/list]
+[b]Performance and saves[/b]
+[list]
+[*]The live sky redraws as it changes. On Mac, water reflections also take less work with Dynamic Resolution above 100%. Thanks to [url=https://github.com/thedevdavid]thedevdavid[/url].
+[*]The mod skips unnecessary shore map updates and avoids a recurring hitch with Detailed logging on.
+[*]The mod resumes in an open city after an update. A failed read or a second, inactive copy of the mod can no longer erase your painted shores.
+[/list]
