@@ -241,6 +241,8 @@ namespace RealGlass.Glass
                     };
                     Props.PropGlassDraw.Opaque = _propOpaque;
                     Props.PropGlassDraw.SeeThrough = _propSeeThrough;
+                    GlassDraw.SeeThrough = _propSeeThrough;   // the buildings' see-through parts too
+                    GlassDraw.Assets = _assets.Textures;
                 }
                 else
                 {
@@ -514,6 +516,10 @@ namespace RealGlass.Glass
                       "); the plain trace");
             }
 
+            GlassDraw.Strength = p.Strength;
+            GlassDraw.Reflectivity = p.Reflectivity;
+            GlassDraw.Smoothness = p.Smoothness;
+            GlassDraw.Glint = p.SunGlint;
             GlassDraw.Active = true;
             part = FrameSpikes.Start();
             ProceduralBuildings.Draw();
@@ -549,7 +555,8 @@ namespace RealGlass.Glass
                 float ms = _frames > 0 ? 1000f * _frameTime / _frames : 0f;
                 Log.Detail("glass: 5 s: " + GlassDraw.NearDraws / 5 + " near, " + GlassDraw.LodDraws / 5 + " middle, " +
                            GlassDraw.GroupDraws / 5 + " far" + (ProceduralBuildings.Entries.Count > 0 ? ", " + GlassDraw.ProceduralDraws / 5 +
-                               " Procedural Objects" : "") + " draws a second (" + GlassDraw.NearSkipped / 5 + " near skipped: not glass-capable); " +
+                               " Procedural Objects" : "") + " draws a second (" + GlassDraw.SeeThroughDraws / 5 + " see-through parts, " +
+                           GlassDraw.NearSkipped / 5 + " near skipped: not glass-capable); " +
                            "frame " + ms.ToString("F1") + " ms; copy " + (copied ? _screen.Width + "x" + _screen.Height : "OFF " + _screen.Problem) +
                            (copied ? (_screen.Finished ? " + the finished picture" : " (no finished picture)") : "") +
                            "; sky " + (p.SkySource == 0 ? _sky.FacesDone + "/6 faces (" + _skySides + " redrawn in " + _frames + " frames) " + _sky.Mips + " mips" + (_sky.DrawsClouds ? " with clouds" : "") +
@@ -619,7 +626,7 @@ namespace RealGlass.Glass
 
         private void ResetCounters()
         {
-            GlassDraw.NearDraws = GlassDraw.LodDraws = GlassDraw.GroupDraws = GlassDraw.NearSkipped = GlassDraw.ProceduralDraws = 0;
+            GlassDraw.NearDraws = GlassDraw.LodDraws = GlassDraw.GroupDraws = GlassDraw.NearSkipped = GlassDraw.ProceduralDraws = GlassDraw.SeeThroughDraws = 0;
             if (_prePass != null)
                 _prePass.Recorded = _prePass.Renders = _prePass.StillRenders = 0;
             VehicleGlassDraw.Vehicles = VehicleGlassDraw.Draws = 0;
@@ -971,6 +978,8 @@ namespace RealGlass.Glass
             GlassDraw.Active = false;
             GlassDraw.Near = GlassDraw.Lod = GlassDraw.Group = null;
             GlassDraw.PrePass = null;
+            GlassDraw.SeeThrough = null;
+            GlassDraw.Assets = null;
             GlassDraw.Reset();
             VehicleGlassDraw.Reset();
             VehicleGlassDraw.Glass = null;

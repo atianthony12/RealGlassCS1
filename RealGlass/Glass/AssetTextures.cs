@@ -129,6 +129,27 @@ namespace RealGlass.Glass
             return true;
         }
 
+        /// <summary>
+        /// A building's strength and reflectivity as its texel and slot have them, else the global
+        /// ones given: for a draw whose shader doesn't read the textures (SeeThroughGlass).
+        /// objectIndex: the game's (RenderManager.GetColorLocation: xy the texel's centre, 0..1).
+        /// </summary>
+        public void Read(Vector4 objectIndex, ref float strength, ref float reflectivity)
+        {
+            if (_mapPixels == null)
+                return;
+
+            int x = (int)(objectIndex.x * _width), y = (int)(objectIndex.y * _height);
+            if (x < 0 || y < 0 || x >= _width || y >= _height)
+                return;
+
+            Color32 texel = _mapPixels[y * _width + x];
+            if (texel.r != Global)
+                strength = texel.r / 254f;
+            if (texel.b != Global)
+                reflectivity = _tablePixels[TableWidth + texel.b].r / 255f;
+        }
+
         /// <summary>Every building back to the global settings.</summary>
         public void ClearAll()
         {

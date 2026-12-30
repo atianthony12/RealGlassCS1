@@ -86,6 +86,12 @@ namespace RealGlass.Glass
         /// <summary>For the log: the assets whose glass takes its detected threshold.</summary>
         public int DetectedAssets { get; private set; }
 
+        /// <summary>The textures themselves: for a draw that reads a building's glass here, not in the shader.</summary>
+        public AssetTextures Textures
+        {
+            get { return _textures; }
+        }
+
         public int GlassCount
         {
             get { return _slotOf.Count; }

@@ -61,6 +61,11 @@ public static class GlassPreview
     /// </summary>
     private static bool _propOff;
     private static float _propRefl = -1f, _propClarity = -1f, _propShine;
+    /// <summary>Prop.Finished=0: the block turns _RGFinished off, so the prop mirrors this frame's scene, never last frame's picture of itself.</summary>
+    private static bool _propThisFrame;
+
+    /// <summary>Prop.Building=1: the props drawn as a building's see-through parts are (SeeThroughGlass; Prop.Refl, .Polish and .Glint still apply).</summary>
+    private static bool _propBuilding;
     private static int _propSurface;
 
     /// <summary>
@@ -95,6 +100,8 @@ public static class GlassPreview
         block.SetVector("_RGPropLook", new Vector4(rough, _propGlint >= 0f ? _propGlint : 1f, 0f,
             water && _propWaterStrength >= 0f ? _propWaterStrength : 1f));
         block.SetVector("_RGPropRipples", _propRipple);
+        if (_propThisFrame)
+            block.SetVector("_RGFinished", Vector4.zero);
     }
 
     private sealed class Prop
@@ -2281,6 +2288,7 @@ public static class GlassPreview
         _propPolish = _propGlint = _propWaterStrength = -1f;
         _propRipple = Vector4.one;
         _propHasColour = false;
+        _propThisFrame = _propBuilding = false;
         _prePassOff = false;
         if (drawGlass)
             p = Override(p, variant);
@@ -2921,6 +2929,7 @@ public static class GlassPreview
             s.PropBlock.Clear();
             s.PropBlock.SetTexture("_MainTex", p.Asset.Main);
             s.PropBlock.SetTexture("_XYSMap", p.Asset.Xys);
+            s.PropBlock.SetTexture("_ACIMap", p.Asset.Aci);
             if (cube != null)
                 s.PropBlock.SetTexture("_Cube", cube);
             Graphics.DrawMesh(p.Asset.Mesh, p.Matrix, s.PropStandIn, 0, s.Camera, 0, s.PropBlock, false, false);
@@ -2935,6 +2944,17 @@ public static class GlassPreview
             block.SetTexture("_XYSMap", p.Asset.Xys);
             block.SetVector("_RGPropST", new Vector4(1f, 1f, 0f, 0f));
             int surface = _propSurface != 0 ? _propSurface : p.Surface;
+            if (_propBuilding)
+            {
+                // A building's see-through part, by the mod's own code: GlassDraw.DrawSeeThrough's draw.
+                if (SeeThroughGlass.LevelPart(p.Asset.Mesh.vertices, p.Asset.Mesh.triangles) >= SeeThroughGlass.LevelShare)
+                    continue;
+                SeeThroughGlass.Fill(block, p.Asset.Xys, new Vector4(1f, 1f, 0f, 0f), _propRefl >= 0f ? _propRefl : 0.2f,
+                                     1f, _propPolish >= 0f ? _propPolish : 0.98f, _propGlint >= 0f ? _propGlint : 1f);
+                Graphics.DrawMesh(p.Asset.Mesh, p.Matrix, s.PropGlass, 0, s.Camera, 0, block, false, false);
+                s.PropDraws++;
+                continue;
+            }
             SetPropLook(block, surface, _propShine);
             Graphics.DrawMeshInstanced(p.Asset.Mesh, 0, s.PropGlass, new[] { p.Matrix }, 1, block, ShadowCastingMode.Off, false, 0, s.Camera);
             s.PropDraws++;
@@ -3034,6 +3054,8 @@ public static class GlassPreview
                     case "prop.refl": _propRefl = float.Parse(text, CultureInfo.InvariantCulture); break;
                     case "prop.clarity": _propClarity = float.Parse(text, CultureInfo.InvariantCulture); break;
                     case "prop.shine": _propShine = float.Parse(text, CultureInfo.InvariantCulture); break;
+                    case "prop.finished": _propThisFrame = text == "0"; break;
+                    case "prop.building": _propBuilding = text == "1"; break;
                     case "prop.surface": _propSurface = int.Parse(text, CultureInfo.InvariantCulture); break;
                     case "prop.polish": _propPolish = float.Parse(text, CultureInfo.InvariantCulture); break;
                     case "prop.glint": _propGlint = float.Parse(text, CultureInfo.InvariantCulture); break;

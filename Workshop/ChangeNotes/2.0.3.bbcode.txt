@@ -4,6 +4,7 @@
 [b]Glass and water[/b]
 [list]
 [*]Foam rolls toward the beach and drifts back out with the receding water. Older foam lingers between waves.
+[*]See-through panes on buildings and sub-buildings now reflect the sky and the city up close.
 [*]Glass reflections settle when you stop moving the camera with TAA on.
 [*]Distant buildings keep their glass, and changes to [i]Glass on LOD[/i] show up sooner.
 [*]Sub-buildings follow the main building's glass settings after you close an info view.

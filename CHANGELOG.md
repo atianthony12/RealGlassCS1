@@ -9,6 +9,11 @@ the mod's name in the game.
 
 - The log notes any frame that takes 250 ms or more: whether a garbage collection or a save ran in it,
   and how long the mod's own work took in it. It helps tell whether a stutter comes from this mod.
+- See-through glass on buildings: the transparent panes some buildings and their sub-buildings have (glass
+  balconies, clear facades) now reflect the sky and the city like the rest of the building. They use
+  the building's own Reflectivity and Strength and keep the tint their creator gave them. Up close only, as on
+  props and vehicles. Level sheets stay as the game draws them: most are pools and fountains, a few are flat
+  glass roofs.
 - Other mods can now draw their own buildings with the same glass as the game's buildings (its
   reflections, tint and glass color presets), not only with the props' reflective finish.
 

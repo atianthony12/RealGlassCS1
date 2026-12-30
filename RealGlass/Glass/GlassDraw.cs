@@ -24,26 +24,35 @@ namespace RealGlass.Glass
 
         public static Material Near, Lod, Group;
 
+        /// <summary>
+        /// The see-through parts' glass (SeeThroughGlass): RealGlass/PropGlass after the transparent
+        /// queue (GlassController's; null: none), each building's own glass, and the Glass tab's this frame.
+        /// </summary>
+        public static Material SeeThrough;
+        public static AssetTextures Assets;
+        public static float Strength, Reflectivity, Smoothness, Glint;
+
         /// <summary>The reflection pass (GlassController's): every glass draw is recorded into its pre-pass beside it; null: none.</summary>
         public static GlassPrePass PrePass;
 
         // Per second, for the detail log line.
-        public static int NearDraws, LodDraws, GroupDraws, NearSkipped, ProceduralDraws;
+        public static int NearDraws, LodDraws, GroupDraws, NearSkipped, ProceduralDraws, SeeThroughDraws;
 
         private static readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
         private static readonly Dictionary<Material, Maps> ByMaterial = new Dictionary<Material, Maps>();
         private static readonly Dictionary<BuildingInfoBase, bool> LodOk = new Dictionary<BuildingInfoBase, bool>();
+        private static readonly Dictionary<Mesh, bool> PaneMesh = new Dictionary<Mesh, bool>();
         private static readonly Dictionary<int, bool> GroupLayerOk = new Dictionary<int, bool>();
         private static readonly Dictionary<string, int> ShaderCounts = new Dictionary<string, int>();
 
         private static int _idMain, _idXys, _idAci, _idState, _idMainSt, _idObjectIndex, _idNearBase;
         private static bool _ids;
-        private static bool _loggedLodSkipped;
+        private static bool _loggedLodSkipped, _seeThroughFailed;
 
         /// <summary>What a building material gives the glass: its three maps, or nothing (not glass-capable).</summary>
         private sealed class Maps
         {
-            public bool Ok;
+            public bool Ok, SeeThrough;
             public Texture Main, Xys, Aci;
             public Vector4 MainSt;
         }
@@ -64,8 +73,9 @@ namespace RealGlass.Glass
 
         /// <summary>
         /// The game's building shaders the glass follows: Default and the variants that draw a
-        /// building the same way. Everything else (fences, wind turbines, animated signs, the
-        /// Rotors transparency...) moves or cuts its vertices in ways this draw does not repeat.
+        /// building the same way. Everything else (fences, wind turbines, animated signs...) moves or
+        /// cuts its vertices in ways this draw does not repeat. The see-through parts (Rotors) have
+        /// their own (DrawSeeThrough).
         /// </summary>
         public static bool IsBuildingShader(Shader shader)
         {
@@ -97,6 +107,13 @@ namespace RealGlass.Glass
                 maps.MainSt = new Vector4(scale.x, scale.y, offset.x, offset.y);
                 maps.Ok = maps.Main != null && maps.Xys != null && maps.Aci != null;
             }
+            else if (shaderName == SeeThroughGlass.ShaderName && Props.PropGlassDraw.IsSeeThrough(material))
+            {
+                maps.Xys = material.HasProperty(_idXys) ? material.GetTexture(_idXys) : null;
+                Vector2 scale = material.mainTextureScale, offset = material.mainTextureOffset;
+                maps.MainSt = new Vector4(scale.x, scale.y, offset.x, offset.y);
+                maps.SeeThrough = true;
+            }
 
             ByMaterial[material] = maps;
             return maps;
@@ -116,7 +133,8 @@ namespace RealGlass.Glass
             Maps maps = MapsFor(material);
             if (!maps.Ok)
             {
-                NearSkipped++;
+                if (!maps.SeeThrough || !DrawSeeThrough(mesh, matrix, maps, layer, state, objectIndex))
+                    NearSkipped++;
                 return;
             }
 
@@ -125,6 +143,48 @@ namespace RealGlass.Glass
             if (PrePass != null)
                 PrePass.Record(mesh, matrix, GlassPrePass.TierNear, Block, layer);
             NearDraws++;
+        }
+
+        /// <summary>
+        /// A near building's or sub-mesh's see-through part (SeeThroughGlass), the building's own
+        /// reflections over the game's draw of it; false: none drawn. Up close only, as on props and
+        /// vehicles: its LOD is the game's LOD atlas's. An error here ends these alone for this city.
+        /// </summary>
+        private static bool DrawSeeThrough(Mesh mesh, Matrix4x4 matrix, Maps maps, int layer, Vector4 state, Vector4 objectIndex)
+        {
+            if (SeeThrough == null || _seeThroughFailed)
+                return false;
+
+            try
+            {
+                bool pane;
+                if (!PaneMesh.TryGetValue(mesh, out pane))
+                {
+                    // A mesh that can't be read is taken for a pane: three parts in four are.
+                    pane = !mesh.isReadable || SeeThroughGlass.LevelPart(mesh.vertices, mesh.triangles) < SeeThroughGlass.LevelShare;
+                    PaneMesh[mesh] = pane;
+                }
+                if (!pane)
+                    return false;
+
+                float strength = Strength, reflectivity = Reflectivity;
+                if (Assets != null)
+                    Assets.Read(objectIndex, ref strength, ref reflectivity);
+                strength *= SeeThroughGlass.StateFade(state);
+                if (strength <= 0.004f)
+                    return false;
+
+                SeeThroughGlass.Fill(Block, maps.Xys, maps.MainSt, reflectivity, strength, Smoothness, Glint);
+                Graphics.DrawMesh(mesh, matrix, SeeThrough, layer, null, 0, Block, false, false);
+                SeeThroughDraws++;
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                _seeThroughFailed = true;
+                Log.Error("glass: a see-through building part's glass failed; those parts stay as the game draws them until the next city is loaded", e);
+                return false;
+            }
         }
 
         /// <summary>
@@ -270,12 +330,14 @@ namespace RealGlass.Glass
         {
             ByMaterial.Clear();
             LodOk.Clear();
+            PaneMesh.Clear();
             GroupLayerOk.Clear();
             ShaderCounts.Clear();
-            NearDraws = LodDraws = GroupDraws = NearSkipped = ProceduralDraws = 0;
+            NearDraws = LodDraws = GroupDraws = NearSkipped = ProceduralDraws = SeeThroughDraws = 0;
             Active = false;
             Failed = false;
             _loggedLodSkipped = false;
+            _seeThroughFailed = false;
         }
     }
 }
