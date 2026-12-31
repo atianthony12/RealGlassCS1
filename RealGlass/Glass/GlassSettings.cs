@@ -63,6 +63,7 @@ namespace RealGlass.Glass
             p.PanesFollowWindows = Settings.PanesFollowWindows.value;
 
             p.Interiors = Settings.InteriorsEnabled.value;
+            p.InteriorsPlain = Settings.InteriorsPlain.value;
             p.InteriorsByDay = Settings.InteriorsByDay.value;
             p.InteriorsDayOpacity = Settings.InteriorsDayOpacity.value;
             p.InteriorsDepth = Settings.InteriorsDepth.value;

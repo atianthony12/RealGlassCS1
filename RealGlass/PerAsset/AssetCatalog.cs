@@ -37,7 +37,7 @@ namespace RealGlass.PerAsset
         private FloatSetting _strength, _detail, _reflectivity, _clarity, _own, _threshold, _dirt;
         private IntSetting _preset, _lodGlass;
         private ColorSetting _colour;
-        private BoolSetting _nightWindows, _interiors, _curtains, _illumination;
+        private BoolSetting _nightWindows, _interiors, _curtains, _illumination, _plain;
 
         // Its rooms' lights (the Interiors tab, 2026-11-18).
         private FloatSetting _lightKelvin, _secondShare, _lightVariety, _lightOther, _lit, _brightness, _dayOpacity;
@@ -100,6 +100,7 @@ namespace RealGlass.PerAsset
             _dirt = new FloatSetting("AssetGlassDirt", Settings.Defaults.GlassDirt, false);
             _nightWindows = new BoolSetting("AssetGlassNightWindows", Settings.Defaults.GlassNightWindows, false);
             _interiors = new BoolSetting("AssetInteriorsEnabled", Settings.Defaults.InteriorsEnabled, false);
+            _plain = new BoolSetting("AssetInteriorsPlain", Settings.Defaults.InteriorsPlain, false);
             _curtains = new BoolSetting("AssetInteriorsCurtains", Settings.Defaults.InteriorsCurtains > 0f, false);
             _illumination = new BoolSetting("AssetInteriorsFollowIllumination", Settings.Defaults.InteriorsFollowIllumination, false);
             _lodGlass = new IntSetting("AssetLodGlass", Glass.LodGlass.ModeAuto, false);
@@ -252,6 +253,21 @@ namespace RealGlass.PerAsset
                 AfterChange = () => Change(r => r.Interiors = OwnOrNone(_interiors.value,
                         Followed(b => b.Interiors, _source.Global.Interiors)),
                     "rooms behind the windows: " + (_interiors.value ? "yes" : "no")),
+            });
+
+            // Each of those rooms one flat colour instead of its picture (the Interiors tab's switch, for this asset).
+            rows.Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Interiors,
+                Bool = _plain,
+                DefaultBool = Settings.Defaults.InteriorsPlain,
+                Enabled = () => Editable() && _interiors.value,
+                ResetHintKey = _source.ResetHintKey,
+                Overridden = () => Has(r => r.Plain.HasValue),
+                ClearOverride = () => Change(r => r.Plain = null, "plain colours back to the Interiors tab's switch"),
+                AfterChange = () => Change(r => r.Plain = OwnOrNone(_plain.value, Followed(b => b.Plain, _source.Global.InteriorsPlain)),
+                    "its rooms in plain colours: " + (_plain.value ? "yes" : "no")),
             });
 
             // Curtains or blinds in those rooms (the Interiors tab's share, for this asset): off for an
@@ -557,6 +573,7 @@ namespace RealGlass.PerAsset
             _dirt.value = r != null && r.Dirt.HasValue ? r.Dirt.Value : g.DirtShare;
             _nightWindows.value = r != null && r.NightWindows.HasValue ? r.NightWindows.Value : g.NightWindows;
             _interiors.value = r != null && r.Interiors.HasValue ? r.Interiors.Value : g.Interiors;
+            _plain.value = r != null && r.Plain.HasValue ? r.Plain.Value : g.InteriorsPlain;
             _curtainsShare = g.InteriorsCurtains > 0f;
             _curtains.value = r != null && r.Curtains.HasValue ? r.Curtains.Value : _curtainsShare;
             _illumination.value = r != null && r.FollowIllumination.HasValue ? r.FollowIllumination.Value : g.InteriorsFollowIllumination;

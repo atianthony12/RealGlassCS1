@@ -7,6 +7,8 @@ the mod's name in the game.
 
 ### Added
 
+- **Plain colors** (Interiors tab, and per building in Alt+G): each room in one flat color instead of a
+  picture. Off by default.
 - The log notes any frame that takes 250 ms or more: whether a garbage collection or a save ran in it,
   and how long the mod's own work took in it. It helps tell whether a stutter comes from this mod.
 - See-through glass on buildings: the transparent panes some buildings and their sub-buildings have (glass

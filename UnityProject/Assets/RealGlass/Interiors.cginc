@@ -30,7 +30,7 @@ float4 _RGRooms2;         // x a lit room's average light (brightness x Interior
 float4 _RGRooms3;         // x room depth: 0 a flat picture on the glass .. 1 a box room behind it; y 1: up close the storey grid too (the LODs' rooms); z 1: rooms lit by the assets' illumination maps; w the coloured lights' share in workplaces (offices, shops, industry, public)
 float4 _RGRoomWhite;      // each building's own white (2026-11-18): x homes' centre, y workplaces' centre (mired), z variety between buildings (0..1), w the share of rooms in another white
 float4 _RGRoomWhite2;     // x the share of buildings lit in one colour, y the Interiors tab's lit share, z its opacity by day, w 1: rooms by day
-float4 _RGRoomWhite3;     // x the Interiors tab's brightness (1 = 100%)
+float4 _RGRoomWhite3;     // x the Interiors tab's brightness (1 = 100%), y 1: each room one flat colour, no picture
 // The game's own, read as its building shader reads them (GameWindowLit): the simulation's clock,
 // x seconds wrapping at 3600, w the same in radians (SimulationManager.Update); and its buildings'
 // lights level, the hours from 6:00 or 18:00, whichever is nearer -- negative at night
@@ -185,6 +185,7 @@ struct RoomLights
     float bright;         // x the lamps' brightness (the Interiors tab's = 1)
     float ownLit;         // the building's own share of rooms lit (Alt+G), below 0 none: the Interiors tab's
     float byDay;          // how much of the rooms shows by day (0 none)
+    float flatRooms;      // 1: each room one flat colour, no picture
 };
 
 // The share of a building's rooms lit now: its own (Alt+G) x the hour's curves, else the Interiors tab's
@@ -226,6 +227,8 @@ RoomLights BuildingLightsOf(float kind, float4 asset, float buildingId)
     L.ownLit = -1.0;
     L.byDay = _RGRoomWhite2.w > 0.5 ? _RGRoomWhite2.z : 0.0;
 
+    L.flatRooms = _RGRoomWhite3.y;
+
     float ownMain = -1.0;          // the asset's own: below 0 none, else its mired (or RG_WHITE_REF for a colour)
     float3 ownColour = float3(1.0, 1.0, 1.0);
     float ownPlain = 1.0;          // 1: the asset's own is a white (a temperature), 0 a colour
@@ -257,6 +260,7 @@ RoomLights BuildingLightsOf(float kind, float4 asset, float buildingId)
         float dayOn = dayRow.r < 0.999 ? step(0.5, dayRow.r) : _RGRoomWhite2.w;
         float dayOpacity = dayRow.g < 0.999 ? dayRow.g * (255.0 / 254.0) : _RGRoomWhite2.z;
         L.byDay = dayOn * dayOpacity;
+        if (dayRow.b < 0.999) L.flatRooms = step(0.5, dayRow.b);
     }
 
     float shift = variety * RG_WHITE_SPREAD * tri;
@@ -834,13 +838,15 @@ float RoomsBehind(float3 P, float3 n, float3 t, float3 V, float baseY, float foo
         float2 tileUV = RoomPictureUV(range.z, room.y, q, V, n, t, bandMin, bandSize, grid, seed, F, d, cam, shrink);
         float frontH = RoomFrontHeight(range.z, bandSize, grid);
 
-        // The night's picture only when some of the night shows, the day's only by day.
-        float3 picN = float3(1.0, 1.0, 1.0), picD = float3(1.0, 1.0, 1.0);
+        // The night's picture only when some of the night shows, the day's only by day. Plain rooms have
+        // neither: by night their lamp's colour alone, by day a tone of their own.
+        float pictures = L.flatRooms > 0.5 ? 0.0 : 1.0;
+        float3 picN = float3(1.0, 1.0, 1.0), picD = (0.7 + 0.6 * RoomRand(seed, 8.0)).xxx;
         [branch]
-        if (_RGLight.x < 1.0)
+        if ((1.0 - _RGLight.x) * pictures > 0.0)
             picN = RoomPicture(_RGRoomAtlas, room, tileUV, grid2, max(_RGRoomAtlasInfo.y, 1.0), F, d, range.z, cam, shrink, frontH, footprint);
         [branch]
-        if (_RGLight.x * byDay > 0.0)
+        if (_RGLight.x * byDay * pictures > 0.0)
             picD = RoomPicture(_RGRoomAtlasDay, room, tileUV, grid2, max(_RGRoomAtlasInfo.z, 1.0), F, d, range.z, cam, shrink, frontH, footprint);
 
         // By night lit by its lamp (or a television), else dark; by day by the sky's light, as dark

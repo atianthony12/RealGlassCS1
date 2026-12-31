@@ -253,6 +253,8 @@
        curtain. On by default; at night only unless "Show the rooms by day" is ticked. -->
 
   <String key="InteriorsEnabled.Label">视差室内</String>
+  <String key="InteriorsPlain.Label">纯色</String>
+  <String key="InteriorsPlain.Tooltip">每个房间只用一种纯色，不显示图片。</String>
 
   <String key="Group.TheRooms">房间</String>
 
@@ -469,6 +471,8 @@
   <String key="Asset.Rooms.None">没有房间：窗户是细长的条带。</String>
   <String key="Asset.Rooms.Failed">无法测量窗户来放置房间（见日志）。</String>
   <String key="AssetInteriorsEnabled.Label">视差室内</String>
+  <String key="AssetInteriorsPlain.Label">纯色</String>
+  <String key="AssetInteriorsPlain.Tooltip">每个房间只用一种纯色，不显示图片。</String>
 
   <String key="AssetInteriorsCurtains.Label">窗帘或百叶窗</String>
 
@@ -719,7 +723,7 @@
     \n
     每个资产一个 Asset 元素，只包含它不从 RealGlass.xml 获取的内容，名称和单位与之相同：\n
     - 百分比按滑块显示方式填写：47 表示 47%；GlassThreshold 范围为 10 到 95（比 RealGlass.xml 中更低：它只属于此资产）；\n
-    - GlassColor 写作 #RRGGBB；GlassNightWindows、InteriorsEnabled、InteriorsCurtainsEnabled、InteriorsFollowIllumination 和 LodGlassFromModel 写作 true 或 false（InteriorsCurtainsEnabled：它的房间里有窗帘或百叶窗，数量按 InteriorsCurtains 而定，或者一个也没有；InteriorsFollowIllumination：它的房间在游戏点亮它窗户的位置和时间亮灯，或按室内选项卡的设置；LodGlassFromModel：它的 LOD 显示模型的玻璃，或保留自己的玻璃）；\n
+    - GlassColor 写作 #RRGGBB；GlassNightWindows、InteriorsEnabled、InteriorsPlain、InteriorsCurtainsEnabled、InteriorsFollowIllumination 和 LodGlassFromModel 写作 true 或 false（InteriorsCurtainsEnabled：它的房间里有窗帘或百叶窗，数量按 InteriorsCurtains 而定，或者一个也没有；InteriorsFollowIllumination：它的房间在游戏点亮它窗户的位置和时间亮灯，或按室内选项卡的设置；LodGlassFromModel：它的 LOD 显示模型的玻璃，或保留自己的玻璃）；\n
     - GlassPreset 写作玻璃类型的编号（0 自定义，1 到 10，与 RealGlass.xml 相同）；只写玻璃类型即可得到它的颜色、反射率和透明度；\n
     - 房间的灯光：InteriorsLight，白光的色温，单位开尔文（2200 到 6500；数值越低越暖）；InteriorsLightCustom 写 true 并以 #RRGGBB 写 InteriorsLightColor，即改用自己的颜色；以 #RRGGBB 写 InteriorsSecondColor，InteriorsSecondShare 为用此颜色照亮的房间比例；以及 InteriorsLightVariety、InteriorsLightOther、InteriorsLit、InteriorsBrightness、InteriorsByDay 和 InteriorsDayOpacity，写法与 RealGlass.xml 相同。\n
     \n
@@ -736,7 +740,7 @@
     \n
     每个资产一个 Asset 元素，以资产自己的名称命名（即保存时输入的名称），只包含作者设置的内容：其余部分跟随每位玩家的设置。名称和单位与 RealGlassAssets.xml 相同：\n
     - 百分比按滑块显示方式填写：47 表示 47%；GlassThreshold 范围为 10 到 95；\n
-    - GlassColor 写作 #RRGGBB；GlassNightWindows、InteriorsEnabled、InteriorsCurtainsEnabled、InteriorsFollowIllumination 和 LodGlassFromModel 写作 true 或 false（InteriorsFollowIllumination：它的房间在游戏点亮它窗户的位置和时间亮灯，按它的照明贴图）；\n
+    - GlassColor 写作 #RRGGBB；GlassNightWindows、InteriorsEnabled、InteriorsPlain、InteriorsCurtainsEnabled、InteriorsFollowIllumination 和 LodGlassFromModel 写作 true 或 false（InteriorsFollowIllumination：它的房间在游戏点亮它窗户的位置和时间亮灯，按它的照明贴图）；\n
     - GlassPreset 写作玻璃类型的编号（0 自定义，1 到 10）；\n
     - 房间的灯光：InteriorsLight（开尔文，2200 到 6500）、InteriorsLightCustom 和 InteriorsLightColor、InteriorsSecondColor 和 InteriorsSecondShare、InteriorsLightVariety、InteriorsLightOther、InteriorsLit、InteriorsBrightness、InteriorsByDay、InteriorsDayOpacity。\n
     \n

@@ -100,6 +100,9 @@ namespace RealGlass.PerAsset
         /// <summary>0.25..3: its rooms' light (InteriorsBrightness).</summary>
         public float? Brightness;
 
+        /// <summary>Its rooms each one flat colour instead of a picture (InteriorsPlain).</summary>
+        public bool? Plain;
+
         /// <summary>Its rooms by day too (InteriorsByDay).</summary>
         public bool? ByDay;
 
@@ -113,7 +116,7 @@ namespace RealGlass.PerAsset
             {
                 return LightKelvin.HasValue || LightCustom.HasValue || LightColour.HasValue || SecondColour.HasValue ||
                        SecondShare.HasValue || LightVariety.HasValue || LightOther.HasValue || Lit.HasValue ||
-                       Brightness.HasValue || ByDay.HasValue || DayOpacity.HasValue;
+                       Brightness.HasValue || ByDay.HasValue || DayOpacity.HasValue || Plain.HasValue;
             }
         }
 
@@ -192,6 +195,7 @@ namespace RealGlass.PerAsset
                 LightOther = t.LightOther ?? u.LightOther,
                 Lit = t.Lit ?? u.Lit,
                 Brightness = t.Brightness ?? u.Brightness,
+                Plain = t.Plain ?? u.Plain,
                 ByDay = t.ByDay ?? u.ByDay,
                 DayOpacity = t.DayOpacity ?? u.DayOpacity,
             };
@@ -234,7 +238,7 @@ namespace RealGlass.PerAsset
                    LightKelvin == other.LightKelvin && LightCustom == other.LightCustom && SameColour(LightColour, other.LightColour) &&
                    SameColour(SecondColour, other.SecondColour) && SecondShare == other.SecondShare && LightVariety == other.LightVariety &&
                    LightOther == other.LightOther && Lit == other.Lit && Brightness == other.Brightness && ByDay == other.ByDay &&
-                   DayOpacity == other.DayOpacity;
+                   DayOpacity == other.DayOpacity && Plain == other.Plain;
         }
 
         private static bool SameColour(Color32? a, Color32? b)

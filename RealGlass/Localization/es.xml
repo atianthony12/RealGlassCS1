@@ -268,6 +268,8 @@
        curtain. On by default; at night only unless "Show the rooms by day" is ticked. -->
 
   <String key="InteriorsEnabled.Label">Interiores con paralaje</String>
+  <String key="InteriorsPlain.Label">Colores lisos</String>
+  <String key="InteriorsPlain.Tooltip">Cada habitación de un solo color en vez de una imagen.</String>
 
   <String key="Group.TheRooms">Habitaciones</String>
 
@@ -484,6 +486,8 @@
   <String key="Asset.Rooms.None">Sin habitaciones: las ventanas son franjas finas.</String>
   <String key="Asset.Rooms.Failed">No se pudieron medir las ventanas para las habitaciones (mira el registro).</String>
   <String key="AssetInteriorsEnabled.Label">Interiores con paralaje</String>
+  <String key="AssetInteriorsPlain.Label">Colores lisos</String>
+  <String key="AssetInteriorsPlain.Tooltip">Cada habitación de un solo color en vez de una imagen.</String>
 
   <String key="AssetInteriorsCurtains.Label">Cortinas o persianas</String>
 
@@ -750,7 +754,7 @@
     nombres y en las mismas unidades:\n
     - un porcentaje como lo muestra su control: 47 significa 47%; GlassThreshold va de 10 a 95
     (menos que en RealGlass.xml: es solo de este elemento);\n
-    - GlassColor como #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsCurtainsEnabled,
+    - GlassColor como #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsPlain, InteriorsCurtainsEnabled,
     InteriorsFollowIllumination y LodGlassFromModel como true o false (InteriorsCurtainsEnabled:
     cortinas o persianas en sus habitaciones, tantas como da InteriorsCurtains, o ninguna;
     InteriorsFollowIllumination: sus habitaciones iluminadas donde y cuando el juego ilumina sus
@@ -788,7 +792,7 @@
     guardarlo) y solo lo que definió su creador: todo lo demás sigue los ajustes de cada
     jugador. Los mismos nombres y unidades que RealGlassAssets.xml:\n
     - un porcentaje como lo muestra su control: 47 significa 47%; GlassThreshold va de 10 a 95;\n
-    - GlassColor como #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsCurtainsEnabled,
+    - GlassColor como #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsPlain, InteriorsCurtainsEnabled,
     InteriorsFollowIllumination y LodGlassFromModel como true o false
     (InteriorsFollowIllumination: sus habitaciones iluminadas donde y cuando el juego ilumina sus
     ventanas, como dice su mapa de iluminación);\n

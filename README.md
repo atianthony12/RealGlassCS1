@@ -35,7 +35,7 @@ building gives that building its own glass.
   kinds of real architectural glass or a color of your own, reflecting the city, the buildings
   around it and a live sky with [Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507)'s
   clouds. Panes bend the reflections like on a real facade.
-- **Rooms**: detailed rooms behind the windows, picked by the building's kind, with lights that
+- **Rooms**: detailed rooms behind the windows, or plain colors if you prefer, picked by the building's kind, with lights that
   turn on and off with the time of day.
 - **Water**: the sky and the city reflected in it, ocean waves that follow the weather, sun and
   moon glitter, foam along the shores and on wave fronts, and an underwater view.

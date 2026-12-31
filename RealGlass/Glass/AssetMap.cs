@@ -609,7 +609,7 @@ namespace RealGlass.Glass
             Vector3 second = record.SecondColour.HasValue ? LinearBrightest1(record.SecondColour.Value) : LinearBrightest1(DefaultSecondColour);
             float? secondShare = record.SecondShare;
             return AssetTextures.Lights(mainByte, main, second, secondShare, record.LightVariety, record.LightOther, record.Lit,
-                                        record.Brightness, record.ByDay, record.DayOpacity);
+                                        record.Brightness, record.ByDay, record.DayOpacity, record.Plain);
         }
 
         /// <summary>The building window's colour rows before a colour is picked: a cool white, and cyan.</summary>

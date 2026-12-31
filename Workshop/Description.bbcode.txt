@@ -3,7 +3,7 @@ Adds a fully customizable glass shader onto every building (including Procedural
 This mod also adds reflections (SSR) and foam into the water. To customize: press F8 -> Water.
 With a camera mod that goes below the surface (ACME, First Person Camera), it also adds an underwater view.
 [h3]Parallax interiors[/h3]
-Adds parallax interiors at night (optionally by day too), with lights that turn on and off with the time of day. To turn them off or customize them: press F8 -> Interiors.
+Adds parallax interiors at night (optionally by day too), with lights that turn on and off with the time of day. To turn them off, use plain colors instead, or customize them: press F8 -> Interiors.
 
 [hr][/hr]
 [h1]How to use[/h1]

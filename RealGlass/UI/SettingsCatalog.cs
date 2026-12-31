@@ -1592,6 +1592,16 @@ namespace RealGlass.UI
             {
                 Kind = RowKind.Toggle,
                 Panel = PanelPage.Interiors,
+                Bool = Settings.InteriorsPlain,
+                DefaultBool = Settings.Defaults.InteriorsPlain,
+                Enabled = InteriorsOn,
+                AfterChange = State("rooms in plain colours", OnOff(Settings.InteriorsPlain)),
+            });
+
+            Add(new Row
+            {
+                Kind = RowKind.Toggle,
+                Panel = PanelPage.Interiors,
                 Group = "TheRooms",
                 Bool = Settings.InteriorsByDay,
                 DefaultBool = Settings.Defaults.InteriorsByDay,

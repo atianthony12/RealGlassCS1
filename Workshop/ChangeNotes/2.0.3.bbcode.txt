@@ -4,6 +4,7 @@
 [b]Parallax interiors[/b]
 [list]
 [*]The rooms are remade: sharper pictures, and furniture that shifts as you move the camera.
+[*]New option: [i]Plain colors[/i] shows each room in one flat color, for every building (F8) or a single one (Alt+G).
 [/list]
 [b]Glass and water[/b]
 [list]

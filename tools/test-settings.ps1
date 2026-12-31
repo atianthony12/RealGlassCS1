@@ -524,6 +524,32 @@ Check "  an asset with only that is not empty, needs no glass slot, and differs 
 $r = ParseAssets "<RealGlassAssets><Asset name=`"Q`"><LodGlassFromModel>sometimes</LodGlassFromModel></Asset></RealGlassAssets>"
 Check "  nonsense refused and said" ("" + ($r.Records[0].LodGlass -eq $null) + " " + $r.Problems.Count) "True 1"
 
+# Its rooms in plain colours (the Interiors tab's switch, per asset): yes and no both kept, and told apart
+# in the glass table's row (Interiors.cginc: 255 follow, 254 on, 0 off).
+$plainOn = NewRecord "Plain on"
+$plainOn.Plain = $true
+$plainOff = NewRecord "Plain off"
+$plainOff.Plain = $false
+$plainList = [Activator]::CreateInstance($recList)
+$plainList.Add($plainOn); $plainList.Add($plainOff); $plainList.Add((NewRecord "Plain follow"))
+$plainText = $assetFmt::Write($plainList, "")
+$r = ParseAssets $plainText
+Check "plain colors per asset: written as true or false under the global row's name" ($plainText -match "<InteriorsPlain>true</InteriorsPlain>" -and $plainText -match "<InteriorsPlain>false</InteriorsPlain>") "True"
+Check "  both read back, the following one not written (sorted by name)" ("" + $r.Records.Count + " " + $r.Records[0].Name + "=" + $r.Records[0].Plain + " " + $r.Records[1].Name + "=" + $r.Records[1].Plain) "2 Plain off=False Plain on=True"
+Check "  an asset with only that is not empty, has a row of the table, no glass of its own, and differs from one without" ("" + $plainOn.IsEmpty + " " + $plainOn.HasLights + " " + $plainOn.HasGlass + " " + $plainOn.SameSettings((NewRecord "Plain on"))) "False True False False"
+$recType = $plainOn.GetType()
+$over = $recType.GetMethod('Over').Invoke($null, @($plainOff, $plainOn))
+Check "  a player's own no over its creator's yes" ("" + $over.Plain) "False"
+$tablesType = $asm.GetType('RealGlass.Glass.AssetTextures', $true)
+$white = New-Object UnityEngine.Vector3(1.0, 1.0, 1.0)
+$rowFor = { param($plain) $tablesType.GetMethod('Lights').Invoke($null, [object[]]@([byte]255, $white, $white, $null, $null, $null, $null, $null, $null, $null, $plain)) }
+$rowOn = & $rowFor $true
+$rowOff = & $rowFor $false
+$rowNone = & $rowFor $null
+Check "  its byte of the table: on, off, the Interiors tab's; three different slots" ("" + $rowOn.Day.b + " " + $rowOff.Day.b + " " + $rowNone.Day.b + " " + (@($rowOn.KeyB, $rowOff.KeyB, $rowNone.KeyB) | Select-Object -Unique).Count) "254 0 255 3"
+$r = ParseAssets "<RealGlassAssets><Asset name=`"Q`"><InteriorsPlain>maybe</InteriorsPlain></Asset></RealGlassAssets>"
+Check "  nonsense refused and said" ("" + ($r.Records[0].Plain -eq $null) + " " + $r.Problems.Count) "True 1"
+
 # Its rooms' lights (2026-11-18, the building window's Interiors tab): every field written and read back.
 $lights = NewRecord "Lights"
 $lights.LightKelvin = 4300
@@ -537,12 +563,13 @@ $lights.Lit = 0.6
 $lights.Brightness = 1.5
 $lights.ByDay = $true
 $lights.DayOpacity = 0.4
+$lights.Plain = $true
 $lightList = [Activator]::CreateInstance($recList)
 $lightList.Add($lights)
 $lightText = $assetFmt::Write($lightList, "")
 $r = ParseAssets $lightText
 $l = $r.Records[0]
-Check "rooms' lights per asset: written and read back" ("" + $l.LightKelvin + " " + $l.LightCustom + " " + $l.SecondShare + " " + $l.LightVariety + " " + $l.LightOther + " " + $l.Lit + " " + $l.Brightness + " " + $l.ByDay + " " + $l.DayOpacity + " " + $r.Problems.Count) "4300 True 0.2 0.3 0.15 0.6 1.5 True 0.4 0"
+Check "rooms' lights per asset: written and read back" ("" + $l.LightKelvin + " " + $l.LightCustom + " " + $l.SecondShare + " " + $l.LightVariety + " " + $l.LightOther + " " + $l.Lit + " " + $l.Brightness + " " + $l.ByDay + " " + $l.DayOpacity + " " + $l.Plain + " " + $r.Problems.Count) "4300 True 0.2 0.3 0.15 0.6 1.5 True 0.4 True 0"
 Check "  the same settings after the trip, the colours too" ("" + $l.SameSettings($lights)) "True"
 Check "  an asset with only lights is not empty, has lights, no glass of its own" ("" + $lights.IsEmpty + " " + $lights.HasLights + " " + $lights.HasGlass) "False True False"
 $r = ParseAssets "<RealGlassAssets><Asset name=`"Q`"><InteriorsLight>9000</InteriorsLight><InteriorsLit>2</InteriorsLit></Asset></RealGlassAssets>"
@@ -858,7 +885,7 @@ $pairs = @(
     @('FloorHeight', 'FloorHeight'), @('Pillow', 'PanePillow'), @('Tilt', 'PaneTilt'), @('RollerWave', 'RollerWave'),
     @('EdgeSilver', 'GlassEdgeSilver'), @('Dirt', 'GlassDirt'), @('DirtDynamic', 'GlassDirtDynamic'), @('Finished', 'ReflectFinished'), @('SkyClouds', 'SkyClouds'), @('SkyDusk', 'SkyDusk'),
     @('Neighbours', 'ReflectNeighbours'), @('CityCards', 'GlassCityCards'), @('SteadyGlints', 'SteadyGlints'), @('PanesFollowWindows', 'PanesFollowWindows'),
-    @('Interiors', 'InteriorsEnabled'), @('InteriorsByDay', 'InteriorsByDay'), @('InteriorsDayOpacity', 'InteriorsDayOpacity'), @('InteriorsDepth', 'InteriorsDepth'), @('InteriorsMatchLods', 'InteriorsMatchLods'),
+    @('Interiors', 'InteriorsEnabled'), @('InteriorsPlain', 'InteriorsPlain'), @('InteriorsByDay', 'InteriorsByDay'), @('InteriorsDayOpacity', 'InteriorsDayOpacity'), @('InteriorsDepth', 'InteriorsDepth'), @('InteriorsMatchLods', 'InteriorsMatchLods'),
     @('InteriorsFollowIllumination', 'InteriorsFollowIllumination'), @('InteriorsLit', 'InteriorsLit'),
     @('InteriorsLateNight', 'InteriorsLateNight'), @('InteriorsSwitching', 'InteriorsSwitching'),
     @('InteriorsBrightness', 'InteriorsBrightness'), @('InteriorsColoured', 'InteriorsColoured'), @('InteriorsColouredWork', 'InteriorsColouredWork'),
@@ -1950,7 +1977,7 @@ $samePicture = @{
     'GlassOnMonuments' = 'as 1.1.8'; 'GlassOnParks' = 'as 1.1.8'; 'GlassOnOther' = 'as 1.1.8';
     'WaterClarity' = 'only with Realistic depth on'; 'WaterDistortion' = 'only with Realistic depth on'; 'WaterCaustics' = 'only with Realistic depth on';
     'WaterUnderTheme' = 'on = the theme''s, as 1.1.8 (which never wrote it)'; 'WaterUnderColor' = 'only with WaterUnderTheme off';
-    'Profile' = 'names a profile'; 'PickerNextKey' = 'a key';
+    'InteriorsPlain' = 'off = the pictures, as 1.1.8'; 'Profile' = 'names a profile'; 'PickerNextKey' = 'a key';
     'WaterPaintSize' = 'the shore brush'; 'WaterPaintStrength' = 'the shore brush'; 'WaterPaintHardness' = 'the shore brush';
     'WaterSkySource' = '0 = the live sky, as 1.1.8'
 }

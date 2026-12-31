@@ -183,7 +183,7 @@ namespace RealGlass.Glass
                                                        Mathf.Clamp01(p.InteriorsLightVariety), Mathf.Clamp(p.InteriorsLightOther, 0f, 0.5f)));
             Shader.SetGlobalVector(_white2, new Vector4(Mathf.Clamp(p.InteriorsColouredBuildings, 0f, 0.3f), Mathf.Clamp(p.InteriorsLit, 0f, 0.95f),
                                                         Mathf.Clamp01(p.InteriorsDayOpacity), p.InteriorsByDay ? 1f : 0f));
-            Shader.SetGlobalVector(_white3, new Vector4(Mathf.Max(p.InteriorsBrightness, 0.05f), 0f, 0f, 0f));
+            Shader.SetGlobalVector(_white3, new Vector4(Mathf.Max(p.InteriorsBrightness, 0.05f), p.InteriorsPlain ? 1f : 0f, 0f, 0f));
             Shader.SetGlobalVector(_share, Shares(p, f.Hour));
             Shader.SetGlobalVector(_curve, Curves(p, f.Hour));
             if (!loaded)

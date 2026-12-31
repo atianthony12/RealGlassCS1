@@ -301,6 +301,9 @@ namespace RealGlass
         /// <summary>Rooms behind the windows of every building (an asset can say otherwise, Alt+G).</summary>
         public static BoolSetting InteriorsEnabled { get; private set; }
 
+        /// <summary>Each room one flat colour, its lamp's, instead of its picture (a player's wish, 2026-12-31; an asset can say otherwise, Alt+G).</summary>
+        public static BoolSetting InteriorsPlain { get; private set; }
+
         /// <summary>The rooms by day too; off, they show from dusk (the author: "by default interiors only show up at night").</summary>
         public static BoolSetting InteriorsByDay { get; private set; }
 
@@ -615,6 +618,8 @@ namespace RealGlass
 
             // ---- Interiors ---- (on since 2026-10-11, the author; off from 2026-10-07)
             public const bool InteriorsEnabled = true;
+            public const bool InteriorsPlain = false;
+
             /// <summary>On (the author's "New Defaults v2", 2026-11-22; off before).</summary>
             public const bool InteriorsByDay = true;
 
@@ -874,6 +879,7 @@ namespace RealGlass
                 PanesFollowWindows = new BoolSetting("PanesFollowWindows", Defaults.PanesFollowWindows);
 
                 InteriorsEnabled = new BoolSetting("InteriorsEnabled", Defaults.InteriorsEnabled);
+                InteriorsPlain = new BoolSetting("InteriorsPlain", Defaults.InteriorsPlain);
                 InteriorsByDay = new BoolSetting("InteriorsByDay", Defaults.InteriorsByDay);
                 InteriorsDayOpacity = new FloatSetting("InteriorsDayOpacity", Defaults.InteriorsDayOpacity);
                 InteriorsDepth = new FloatSetting("InteriorsDepth", Defaults.InteriorsDepth);

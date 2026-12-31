@@ -24,7 +24,7 @@ namespace RealGlass.Glass
     {
         public Color32 Main, Second, Numbers, Day;
 
-        /// <summary>The 14 bytes that tell two apart, in two numbers.</summary>
+        /// <summary>The 15 bytes that tell two apart, in two numbers.</summary>
         public ulong KeyA
         {
             get { return Pack(Main) | (ulong)Pack(Second) << 32; }
@@ -32,7 +32,7 @@ namespace RealGlass.Glass
 
         public ulong KeyB
         {
-            get { return Pack(Numbers) | (ulong)(Day.r | Day.g << 8) << 32; }
+            get { return Pack(Numbers) | (ulong)(Day.r | Day.g << 8 | Day.b << 16) << 32; }
         }
 
         private static uint Pack(Color32 c)
@@ -185,7 +185,7 @@ namespace RealGlass.Glass
         /// colours linear, brightest channel 1. secondShare 0 or null: no second colour.
         /// </summary>
         public static LightRows Lights(byte mainByte, Vector3 mainColour, Vector3 secondColour, float? secondShare,
-                                       float? variety, float? other, float? lit, float? brightness, bool? byDay, float? dayOpacity)
+                                       float? variety, float? other, float? lit, float? brightness, bool? byDay, float? dayOpacity, bool? plain)
         {
             LightRows rows;
             rows.Main = new Color32(Byte(mainColour.x), Byte(mainColour.y), Byte(mainColour.z), mainByte);
@@ -194,7 +194,8 @@ namespace RealGlass.Glass
             // Brightness 0..3 in 0..254.
             rows.Numbers = new Color32(variety.HasValue ? Encode(variety.Value) : Global, other.HasValue ? Encode(other.Value) : Global,
                                        lit.HasValue ? Encode(lit.Value) : Global, brightness.HasValue ? Encode(brightness.Value / 3f) : Global);
-            rows.Day = new Color32(byDay.HasValue ? (byte)(byDay.Value ? 254 : 0) : Global, dayOpacity.HasValue ? Encode(dayOpacity.Value) : Global, 0, 0);
+            rows.Day = new Color32(byDay.HasValue ? (byte)(byDay.Value ? 254 : 0) : Global, dayOpacity.HasValue ? Encode(dayOpacity.Value) : Global,
+                                   plain.HasValue ? (byte)(plain.Value ? 254 : 0) : Global, 0);
             return rows;
         }
 
@@ -202,7 +203,7 @@ namespace RealGlass.Glass
         public static readonly LightRows NoLights = new LightRows
         {
             Main = new Color32(Global, Global, Global, Global), Second = new Color32(Global, Global, Global, Global),
-            Numbers = new Color32(Global, Global, Global, Global), Day = new Color32(Global, Global, 0, 0),
+            Numbers = new Color32(Global, Global, Global, Global), Day = new Color32(Global, Global, Global, 0),
         };
 
         public void SetLights(int slot, LightRows rows)

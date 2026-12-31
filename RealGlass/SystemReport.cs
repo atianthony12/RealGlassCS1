@@ -84,6 +84,7 @@ namespace RealGlass
                         " | panes: storey=" + (Settings.FloorHeight != null ? Settings.FloorHeight.value : Settings.Defaults.FloorHeight).ToString("F1") + "m" +
                         " followWindows=" + On(Settings.PanesFollowWindows, Settings.Defaults.PanesFollowWindows) +
                         " | rooms=" + On(Settings.InteriorsEnabled, Settings.Defaults.InteriorsEnabled) +
+                        " plain=" + On(Settings.InteriorsPlain, Settings.Defaults.InteriorsPlain) +
                         " byDay=" + On(Settings.InteriorsByDay, Settings.Defaults.InteriorsByDay) +
                         " dayOpacity=" + Percent(Settings.InteriorsDayOpacity, Settings.Defaults.InteriorsDayOpacity) +
                         " depth=" + Percent(Settings.InteriorsDepth, Settings.Defaults.InteriorsDepth) +

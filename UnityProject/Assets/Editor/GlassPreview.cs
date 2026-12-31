@@ -318,8 +318,9 @@ public static class GlassPreview
         public Color? Tint;
 
         // Its rooms' lights (the building window's Interiors tab): A.Light (K), A.LightColor (#RRGGBB:
-        // a colour of its own), A.Second (#RRGGBB), A.SecondShare, A.Variety, A.Other, A.Lit, A.Bright (0..3).
-        public float? LightK, SecondShare, Variety, Other, Lit, Bright;
+        // a colour of its own), A.Second (#RRGGBB), A.SecondShare, A.Variety, A.Other, A.Lit, A.Bright (0..3),
+        // A.Plain (0/1: its rooms in plain colours).
+        public float? LightK, SecondShare, Variety, Other, Lit, Bright, Plain;
         public Color? LightColour, Second;
 
         public bool HasLights
@@ -327,7 +328,7 @@ public static class GlassPreview
             get
             {
                 return LightK.HasValue || LightColour.HasValue || Second.HasValue || SecondShare.HasValue || Variety.HasValue ||
-                       Other.HasValue || Lit.HasValue || Bright.HasValue;
+                       Other.HasValue || Lit.HasValue || Bright.HasValue || Plain.HasValue;
             }
         }
 
@@ -335,7 +336,7 @@ public static class GlassPreview
         {
             byte main = LightColour.HasValue ? (byte)254 : (LightK.HasValue ? Interiors.MiredByte(LightK.Value) : AssetTextures.Global);
             return AssetTextures.Lights(main, Brightest1(LightColour ?? Color.white), Brightest1(Second ?? Color.cyan), SecondShare,
-                                        Variety, Other, Lit, Bright, null, null);
+                                        Variety, Other, Lit, Bright, null, null, Plain.HasValue ? (bool?)(Plain.Value > 0.5f) : null);
         }
 
         private static Vector3 Brightest1(Color c)
@@ -3300,6 +3301,7 @@ public static class GlassPreview
                     case "other": _asset.Other = number; break;
                     case "lit": _asset.Lit = number; break;
                     case "bright": _asset.Bright = number; break;
+                    case "plain": _asset.Plain = number; break;
                     default: throw new Exception("no asset setting 'A." + key + "'");
                 }
                 continue;

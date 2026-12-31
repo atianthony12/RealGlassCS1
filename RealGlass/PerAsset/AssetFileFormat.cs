@@ -69,7 +69,7 @@ namespace RealGlass.PerAsset
                             LightColourName = "InteriorsLightColor", SecondColourName = "InteriorsSecondColor",
                             SecondShareName = "InteriorsSecondShare", LightVarietyName = "InteriorsLightVariety",
                             LightOtherName = "InteriorsLightOther", LitName = "InteriorsLit", BrightnessName = "InteriorsBrightness",
-                            ByDayName = "InteriorsByDay", DayOpacityName = "InteriorsDayOpacity";
+                            ByDayName = "InteriorsByDay", DayOpacityName = "InteriorsDayOpacity", PlainName = "InteriorsPlain";
 
         /// <summary>The light rows' ranges, as the file writes them (kelvin; the rest percent).</summary>
         public const float KelvinMin = 2200f, KelvinMax = 6500f, SecondShareMax = 100f, LightVarietyMax = 100f, LightOtherMax = 50f,
@@ -199,6 +199,8 @@ namespace RealGlass.PerAsset
                     Element(text, LitName, SettingsXmlFormat.FormatNumber(record.Lit.Value * 100f));
                 if (record.Brightness.HasValue)
                     Element(text, BrightnessName, SettingsXmlFormat.FormatNumber(record.Brightness.Value * 100f));
+                if (record.Plain.HasValue)
+                    Element(text, PlainName, SettingsXmlFormat.FormatBool(record.Plain.Value));
                 if (record.ByDay.HasValue)
                     Element(text, ByDayName, SettingsXmlFormat.FormatBool(record.ByDay.Value));
                 if (record.DayOpacity.HasValue)
@@ -675,7 +677,7 @@ namespace RealGlass.PerAsset
                                   OwnColourName + ", " + ThresholdName + ", " + NightWindowsName + ", " + DirtName + ", " + InteriorsName + ", " +
                                   CurtainsName + ", " + FollowIlluminationName + ", " + LodGlassName + ", " + LightKelvinName + ", " +
                                   LightCustomName + ", " + LightColourName + ", " + SecondColourName + ", " + SecondShareName + ", " +
-                                  LightVarietyName + ", " + LightOtherName + ", " + LitName + ", " + BrightnessName + ", " + ByDayName +
+                                  LightVarietyName + ", " + LightOtherName + ", " + LitName + ", " + BrightnessName + ", " + PlainName + ", " + ByDayName +
                                   " and " + DayOpacityName);
             }
         }
@@ -699,13 +701,15 @@ namespace RealGlass.PerAsset
                 else
                     record.SecondColour = colour;
             }
-            else if (Is(name, LightCustomName) || Is(name, ByDayName))
+            else if (Is(name, LightCustomName) || Is(name, ByDayName) || Is(name, PlainName))
             {
                 bool on;
                 if (!SettingsXmlFormat.TryParseBool(value, out on))
                     Problem(problems, where + "ignored: not true or false");
                 else if (Is(name, LightCustomName))
                     record.LightCustom = on;
+                else if (Is(name, PlainName))
+                    record.Plain = on;
                 else
                     record.ByDay = on;
             }

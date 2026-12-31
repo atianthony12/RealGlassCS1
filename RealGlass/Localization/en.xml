@@ -269,6 +269,8 @@
        curtain. On by default; at night only unless "Show the rooms by day" is ticked. -->
 
   <String key="InteriorsEnabled.Label">Parallax interiors</String>
+  <String key="InteriorsPlain.Label">Plain colors</String>
+  <String key="InteriorsPlain.Tooltip">Each room in one flat color instead of a picture.</String>
 
   <String key="Group.TheRooms">Rooms</String>
 
@@ -485,6 +487,8 @@
   <String key="Asset.Rooms.None">No rooms: windows are thin strips.</String>
   <String key="Asset.Rooms.Failed">Windows could not be measured for rooms (see the log).</String>
   <String key="AssetInteriorsEnabled.Label">Parallax interiors</String>
+  <String key="AssetInteriorsPlain.Label">Plain colors</String>
+  <String key="AssetInteriorsPlain.Tooltip">Each room in one flat color instead of a picture.</String>
 
   <String key="AssetInteriorsCurtains.Label">Curtains or blinds</String>
 
@@ -751,7 +755,7 @@
     the same names and in the same units:\n
     - a percentage the way its slider shows it: 47 means 47%; GlassThreshold goes from 10 to 95
     (lower than in RealGlass.xml: it is this asset's alone);\n
-    - GlassColor as #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsCurtainsEnabled,
+    - GlassColor as #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsPlain, InteriorsCurtainsEnabled,
     InteriorsFollowIllumination and LodGlassFromModel as true or false (InteriorsCurtainsEnabled:
     curtains or blinds in its rooms, as many as InteriorsCurtains gives, or none;
     InteriorsFollowIllumination: its rooms lit where and when the game lights its windows, or as
@@ -788,7 +792,7 @@
     only what its creator set: everything else follows each player's settings. The same names and
     units as RealGlassAssets.xml:\n
     - a percentage the way its slider shows it: 47 means 47%; GlassThreshold goes from 10 to 95;\n
-    - GlassColor as #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsCurtainsEnabled,
+    - GlassColor as #RRGGBB; GlassNightWindows, InteriorsEnabled, InteriorsPlain, InteriorsCurtainsEnabled,
     InteriorsFollowIllumination and LodGlassFromModel as true or false
     (InteriorsFollowIllumination: its rooms lit where and when the game lights its windows, as
     its illumination map says);\n
