@@ -107,7 +107,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | Asset | Source | Licence | Use |
 | --- | --- | --- | --- |
 | `RealGlass/Resources/GlassIcon.png` (listed in `GlassIcon.lucide.txt`) | Drawn by ModsLibCS1's `tools/make-button-icon.ps1` from the path data of the [Lucide](https://lucide.dev) icon mirror-rectangular (lucide-static 1.66.0) | ISC, as the panels' icons below; its notice follows | The mod's button icon (its own button and its Unified UI button), embedded in the DLL |
-| `RealGlass/Resources/rooms-night.bytes`, `rooms-day.bytes` | 62 views cut from 36 of [Poly Haven](https://polyhaven.com/hdris/indoor)'s indoor HDRI panoramas (2k), each listed with its direction in `tools/interiors/rooms.txt`; reprojected onto box rooms, graded for day and night and compressed by `tools/interiors/build-rooms.ps1`. And 50 rooms of the mod's own (offices, shops, homes; `tools/interiors/render-offices.py`), rendered in Blender and furnished in part with 35 of [Poly Haven](https://polyhaven.com/models)'s 3D models (1k glTF: plants, sofas, armchairs, beds, tables, cabinets, a ceiling lamp, vases; listed in `tools/interiors/models.txt`) | CC0 1.0 ([Poly Haven's licence](https://polyhaven.com/license): "You can redistribute them ... even in a product you sell"; no attribution required) | The pictures of the rooms behind the windows (the Interiors tab), embedded in the DLL; the models themselves are not shipped, only the rendered pictures. Views with people in them, walls of paintings and readable brand signs were left out |
+| `RealGlass/Resources/rooms-night.bytes`, `rooms-day.bytes` | 45 rooms of the mod's own (homes, offices, shops, hotel rooms, places to eat, public buildings, industry; `tools/interiors/make-rooms.py`, `roomkit.py`), rendered in Blender by day and by night with scanned materials from [Poly Haven](https://polyhaven.com/textures) (1k; listed in `tools/interiors/textures.txt`) and furnished in part with [Poly Haven](https://polyhaven.com/models)'s 3D models (1k glTF; listed in `tools/interiors/models.txt`). And 6 views cut from [Poly Haven](https://polyhaven.com/hdris/indoor)'s indoor HDRI panoramas (2k), each listed with its direction in `tools/interiors/rooms.txt`, reprojected onto box rooms. Graded and compressed by `tools/interiors/build-rooms.ps1` | CC0 1.0 ([Poly Haven's licence](https://polyhaven.com/license): "You can redistribute them ... even in a product you sell"; no attribution required) | The pictures of the rooms behind the windows (the Interiors tab), embedded in the DLL; the models and materials themselves are not shipped, only the rendered pictures. Views with people in them, walls of paintings and readable brand signs were left out |
 | `RealGlass/Resources/dirt-grime.bytes`, `dirt-runs.bytes` | Made by `tools/dirt/build-dirt.ps1` from the opacity maps of three of [ambientCG](https://ambientcg.com)'s textures (1K): [Surface Imperfections 003](https://ambientcg.com/a/SurfaceImperfections003) (a film of grime), [Surface Imperfections 001](https://ambientcg.com/a/SurfaceImperfections001) (water spots) and [Leaking 004](https://ambientcg.com/a/Leaking004) (rain's runs); packed and compressed (DXT5, and uncompressed Alpha8) | CC0 1.0 ([ambientcg.com/license](https://ambientcg.com/license)) | The dirt on the glass's panes, embedded in the DLL |
 | The panels' icons: the tab icons (`RealGlass/Resources/PanelIcons.png`, listed in `PanelIcons.lucide.txt`) and the library's glyphs (`ModsLibCS1/sprites/sheet.png`) | Drawn by the ModsLibCS1 UI library's tools (the library is compiled into the DLL) from the path data of [Lucide](https://lucide.dev) icons (lucide-static 0.460.0): building-2, sparkles, grid-2x2, sofa, waves, car (the tabs); rotate-ccw, chevron-down, chevron-right, x (reset, fold, dropdown, close) | ISC (copyright Lucide Contributors; portions Cole Bemis, as part of Feather, MIT); its notice follows | The tab icons, the reset icons, the close cross and the dropdown arrow of the F8 panel and the building window, embedded in the DLL |
 
@@ -137,7 +137,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 | --- | --- | --- | --- |
 | [`CitiesHarmony.Harmony.dll`](https://github.com/boformer/CitiesHarmony) | boformer; a repackaging of [Harmony](https://github.com/pardeike/Harmony) by Andreas Pardeike | MIT | Compile-time reference only. The real assembly is provided at runtime by the Harmony mod (Workshop 2040656402) and is never shipped by us. |
 | [`Microsoft.NETFramework.ReferenceAssemblies.net35`](https://www.nuget.org/packages/Microsoft.NETFramework.ReferenceAssemblies.net35) | Microsoft | MIT | net35 reference assemblies, so the project builds without an old framework installed |
-| [Blender](https://www.blender.org) | Blender Foundation | GPL (the program); "What you create with Blender is your sole property" ([licence](https://www.blender.org/about/license/)) | Runs `tools/interiors/render-rooms.py` (its own Python, numpy, its HDR reader and PNG writer) to make the rooms' pictures. Nothing of Blender is shipped |
+| [Blender](https://www.blender.org) | Blender Foundation | GPL (the program); "What you create with Blender is your sole property" ([licence](https://www.blender.org/about/license/)) | Runs `tools/interiors/make-rooms.py`, `render-rooms.py` and `bake-rooms.py` (its Cycles renderer, its own Python, numpy, its HDR reader and PNG writer) to make the rooms' pictures. Nothing of Blender is shipped |
 
 ## Techniques credited, not copied
 
@@ -196,6 +196,9 @@ Terrill, Melville and Stramski 2001; Pope and Fry 1997), carried along the flow 
 and domain warping (Quilez), as bright as dense sea foam (Koepke 1984) -- and the rooms behind the windows: layered as
 Forza Horizon 4's windows (Harwood, Playground Games, 2019), box rooms by van Dongen's interior
 mapping (2008) kept as one picture each as SimCity did (Willmott, Maxis, 2013; Golus's write-up),
+their furniture on layers at depths of their own as in Twinmotion's parallax windows (Epic Games), the
+layers' edges premultiplied (Hargreaves, 2009) in BC1's 1-bit alpha (Microsoft) with their coverage
+kept in the mips (Castaño, 2010), the pictures' blocks fitted by least squares (Brown's squish),
 lit windows scattered at random and offices a floor at a time as in
 Young's procedural city (2009), the share lit by the hour after Richardson et al.'s domestic
 lighting model (2009), EnergyPlus's office lighting schedule and Dobler et al.'s observations of
@@ -449,8 +452,17 @@ Every technique here has shipped in a game or is published:
     van Dongen's **Interior Mapping**, CGI 2008 ([article](https://www.gamedeveloper.com/programming/interior-mapping-rendering-real-rooms-without-geometry))
     -- kept as one picture of the box seen from in front of the window, as SimCity (Maxis, 2013;
     Andrew Willmott) kept its rooms and Ben Golus wrote it up
-    ([Unity forums](https://discussions.unity.com/t/interior-mapping/424676)); each box painted
-    from its panorama's middle, as an interior cubemap is.
+    ([Unity forums](https://discussions.unity.com/t/interior-mapping/635709)); a
+    photographed room's box painted from its panorama's middle, as an interior cubemap is. The
+    furniture of the mod's own rooms stands on two flat layers inside the box, each at a depth of its
+    own and kept beside the room's picture, as the layers of **Twinmotion**'s parallax windows are
+    (Epic Games, [documentation](https://dev.epicgames.com/documentation/twinmotion/parallax-windows-in-twinmotion)).
+    Their empty texels are the transparent black of BC1's 1-bit alpha (Microsoft, **Block
+    Compression**, [learn.microsoft.com](https://learn.microsoft.com/windows/win32/direct3d10/d3d10-graphics-programming-guide-resources-block-compression)),
+    so a filtered edge is premultiplied (Shawn Hargreaves, **Premultiplied alpha**, 2009); each
+    smaller mip keeps the share of the layer that is covered (Ignacio Castaño, **Computing Alpha
+    Mipmaps**, 2010); and the blocks' two colours come from the texels' principal axis, then least
+    squares (Simon Brown, **DXT Compression Techniques**, 2006, the squish library's method).
     Lit windows scattered at random, some office buildings a whole floor at a time: Shamus Young's
     procedural city (2009, [article](https://www.shamusyoung.com/twentysidedtale/?p=2954)). How many
     are lit at each hour: homes after the shape of Ian Richardson, Murray Thomson, David Infield and
@@ -458,11 +470,11 @@ Every technique here has shipped in a game or is published:
     Buildings 41(7), 2009; offices after EnergyPlus's office lighting schedule, with a share left on
     all night as Gregory Dobler et al. observed of commercial windows (**Dynamics of the urban
     lightscape**, Information Systems 54, 2015). The lamps' colours: Mitchell Charity's blackbody
-    colour table ([vendian.org](http://www.vendian.org/mncharity/dir3/blackbody/)). The pictures are
-    cut from [Poly Haven](https://polyhaven.com/hdris/indoor)'s indoor panoramas (CC0), the rooms'
+    colour table ([vendian.org](http://www.vendian.org/mncharity/dir3/blackbody/)). The photographed
+    rooms are cut from [Poly Haven](https://polyhaven.com/hdris/indoor)'s indoor panoramas (CC0), their
     own daylit windows filled from round them by normalized convolution (Knutsson and Westin, 15);
-    the offices, shops and some homes are rooms of the mod's own, rendered in Blender as the same box
-    rooms and furnished in part with [Poly Haven](https://polyhaven.com/models)'s 3D models (CC0).
+    the others are rooms of the mod's own, rendered in Blender as the same box rooms with
+    [Poly Haven](https://polyhaven.com)'s scanned materials and, in part, its 3D models (CC0).
 18. The sky at dusk: how a clear sky's light falls in the sun's last ten degrees, from Richard Bird
     and Carol Riordan, **Simple Solar Spectral Model for Direct and Diffuse Irradiance on Horizontal
     and Tilted Planes at the Earth's Surface for Cloudless Atmospheres** (SPCTRAL2), Journal of

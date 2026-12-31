@@ -813,7 +813,7 @@ namespace RealGlass.Glass
             byte[] night = ShaderBundle.ReadResource(RoomsNightResource), day = ShaderBundle.ReadResource(RoomsDayResource);
             if (_rooms.Load(night, day))
             {
-                Log.Msg("interiors: " + _rooms.Tiles + " rooms loaded (" + _rooms.Night.width + "x" + _rooms.Night.height + " by night, " +
+                Log.Msg("interiors: " + _rooms.RoomCount + " rooms loaded (" + _rooms.Night.width + "x" + _rooms.Night.height + " by night, " +
                         _rooms.Day.width + "x" + _rooms.Day.height + " by day; " + DescribePools() + ")");
             }
             else

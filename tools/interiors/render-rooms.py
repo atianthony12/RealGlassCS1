@@ -6,13 +6,9 @@
 #
 #   blender -b --factory-startup -P render-rooms.py -- survey <hdri dir> <out dir> [yaws] [size]
 #       every panorama x every yaw at "size" px, exposed for a look: to choose rooms by eye.
-#   blender -b --factory-startup -P render-rooms.py -- bake <hdri dir> <rooms.txt> <out dir>
-#       the rooms of rooms.txt as box rooms: by day and by night, packed into rooms-night.png (8 x 8
-#       tiles of 256 px) and rooms-day.png (8 x 8 tiles of 128 px), each tile's mean luminance
-#       TILE_MEAN, and rooms-pools.txt (the kinds' first tile, count and box shape) for the editor's
-#       baker.
+# bake-rooms.py imports the rest: the panoramas as box rooms, by day and by night, and the grading.
 #
-# rooms.txt: one room a line -- slug yaw pitch fov kind [lamp...] -- (pitch and fov: the survey's
+# rooms.txt: a photographed room a line -- slug yaw pitch fov kind [lamp...] -- (pitch and fov: the survey's
 # view; the bake looks level, turned to the nearest wall) -- kind one of home office shop
 # hotel leisure public industry; a lamp "x,y" (0..1 across the picture, from its bottom left) puts
 # a lamp's pool of light there in the night picture (none given: one high in the middle). '#' starts
@@ -32,8 +28,6 @@ import numpy as np
 
 TILE_MEAN = 0.18                  # Interiors.cginc RG_ROOM_TILE_MEAN
 KINDS = ["home", "office", "shop", "hotel", "leisure", "public", "industry", "spare"]
-NIGHT_TILE, DAY_TILE = 256, 128
-PER_ROW, ROWS = 16, 8             # 128 rooms (8 x 8 until 2026-11-08: the rooms of our own needed room)
 SUPER = 2                         # supersampling per axis
 
 
@@ -200,7 +194,8 @@ def night_picture(c, lamps):
     # window are not chosen (rooms.txt).
     bright = smoothstep(5.0, 12.0, lum / max(med, 1e-6))
     daylit = smoothstep(0.45, 0.75, c[..., 2] / np.maximum(c[..., 0], 1e-6))
-    out = np.clip(box_blur(bright * daylit, 2) * 1.5, 0.0, 1.0)
+    size = c.shape[0] / 256.0                     # the reaches below were set on 256 px tiles
+    out = np.clip(box_blur(bright * daylit, int(round(2 * size))) * 1.5, 0.0, 1.0)
     keep = 1.0 - out
     # Neutral, but gently: the grey world of what stays, each channel moved at most 0.7..1.4 (a room
     # photographed in yellow light stays a little yellow rather than turning blue).
@@ -224,8 +219,8 @@ def night_picture(c, lamps):
         den = box_blur(keep, radius)
         num = np.stack([box_blur(c[..., i] * keep, radius) for i in range(3)], axis=2)
         return num / np.maximum(den, 1e-4)[..., None], den
-    near, near_w = fill(12)
-    far, _ = fill(48)
+    near, near_w = fill(int(round(12 * size)))
+    far, _ = fill(int(round(48 * size)))
     filled = near * smoothstep(0.05, 0.3, near_w)[..., None] + far * (1.0 - smoothstep(0.05, 0.3, near_w))[..., None]
     pane = filled * np.array([0.45, 0.48, 0.55])[None, None, :]
     c = c * keep[..., None] + pane * out[..., None]
@@ -272,7 +267,7 @@ def read_rooms(path):
             continue
         p = line.split()
         if p[0].startswith("@"):
-            # "@name kind": a room of our own (render-offices.py), no panorama.
+            # "@name kind": a room of our own (make-rooms.py), no panorama.
             if len(p) < 2 or p[1] not in KINDS:
                 raise ValueError("a room of our own needs a kind: %s" % raw.strip())
             rooms.append(dict(slug=p[0], yaw=0.0, pitch=0.0, fov=0.0, kind=p[1], lamps=[]))
@@ -284,88 +279,14 @@ def read_rooms(path):
     return rooms
 
 
-def bake(src, rooms_file, out):
-    os.makedirs(out, exist_ok=True)
-    rooms = read_rooms(rooms_file)
-    # Grouped by kind, in KINDS' order: each kind's tiles together.
-    rooms.sort(key=lambda r: KINDS.index(r["kind"]))
-    if len(rooms) > PER_ROW * ROWS:
-        raise ValueError("%d rooms, the atlas holds %d" % (len(rooms), PER_ROW * ROWS))
-    night = np.zeros((NIGHT_TILE * ROWS, NIGHT_TILE * PER_ROW, 3), dtype=np.float32)
-    day = np.zeros((DAY_TILE * ROWS, DAY_TILE * PER_ROW, 3), dtype=np.float32)
-    rendered = os.path.join(os.path.dirname(os.path.abspath(src)), "rendered")
-    cache = {}
-    tiles_dir = os.path.join(out, "tiles")
-    os.makedirs(tiles_dir, exist_ok=True)
-    taken = {}                                    # slug: the yaws already used
-    for k, room in enumerate(rooms):
-        if room["slug"].startswith("@"):
-            # A room of our own (render-offices.py): rendered as the box room already, by night with
-            # only its own lights -- graded to the atlas's mean, nothing put out.
-            name = room["slug"][1:]
-            n_full = load_hdri(os.path.join(rendered, name + "_night.exr"))
-            d_full = load_hdri(os.path.join(rendered, name + "_day.exr"))
-            f = n_full.shape[0] // NIGHT_TILE
-            n_pic = n_full.reshape(NIGHT_TILE, f, NIGHT_TILE, f, 3).mean(axis=(1, 3))
-            n_pic = to_mean(shoulder(to_mean(n_pic, TILE_MEAN)), TILE_MEAN)
-            g = d_full.shape[0] // DAY_TILE
-            d_pic = day_picture(d_full.reshape(DAY_TILE, g, DAY_TILE, g, 3).mean(axis=(1, 3)))
-            col, row = k % PER_ROW, k // PER_ROW
-            night[row * NIGHT_TILE:(row + 1) * NIGHT_TILE, col * NIGHT_TILE:(col + 1) * NIGHT_TILE] = n_pic
-            day[row * DAY_TILE:(row + 1) * DAY_TILE, col * DAY_TILE:(col + 1) * DAY_TILE] = d_pic
-            save_png(n_pic, os.path.join(tiles_dir, "%03d_%s_%s_night.png" % (k, room["kind"], name)))
-            save_png(d_pic, os.path.join(tiles_dir, "%03d_%s_%s_day.png" % (k, room["kind"], name)))
-            print("ROOM", k, room["kind"], room["slug"], flush=True)
-            continue
-        if room["slug"] not in cache:
-            cache.clear()
-            cache[room["slug"]] = load_hdri(os.path.join(src, room["slug"] + ".hdr"))
-        pano = cache[room["slug"]]
-        # The room's walls square to the view (rooms.txt chose what to look at; this turns it until
-        # a wall faces the window), then the box of its kind's shape. Two views of one panorama that
-        # turn to the same wall: the second takes the next wall round, the side nearer its choice.
-        yaw = align_yaw(pano, room["yaw"])
-        used = taken.setdefault(room["slug"], [])
-        def clash(y):
-            return any(abs((y - u + 180.0) % 360.0 - 180.0) < 45.0 for u in used)
-        if clash(yaw):
-            options = [y for y in (yaw + 90.0, yaw - 90.0, yaw + 180.0) if not clash(y)]
-            options.sort(key=lambda y: abs((y - room["yaw"] + 180.0) % 360.0 - 180.0))
-            yaw = options[0] if options else yaw
-        used.append(yaw)
-        aspect, depth = SHAPES[room["kind"]]
-        v = box_view(pano, yaw, aspect, depth, NIGHT_TILE)
-        n_pic = night_picture(v, room["lamps"])
-        d_pic = day_picture(v.reshape(DAY_TILE, 2, DAY_TILE, 2, 3).mean(axis=(1, 3)))
-        col, row = k % PER_ROW, k // PER_ROW      # row counted from the bottom, as the arrays are
-        night[row * NIGHT_TILE:(row + 1) * NIGHT_TILE, col * NIGHT_TILE:(col + 1) * NIGHT_TILE] = n_pic
-        day[row * DAY_TILE:(row + 1) * DAY_TILE, col * DAY_TILE:(col + 1) * DAY_TILE] = d_pic
-        save_png(n_pic, os.path.join(tiles_dir, "%02d_%s_%s_%d_night.png" % (k, room["kind"], room["slug"], yaw)))
-        save_png(d_pic, os.path.join(tiles_dir, "%02d_%s_%s_%d_day.png" % (k, room["kind"], room["slug"], yaw)))
-        print("ROOM", k, room["kind"], room["slug"], room["yaw"], "->", yaw, flush=True)
-    save_png(night, os.path.join(out, "rooms-night.png"))
-    save_png(day, os.path.join(out, "rooms-day.png"))
-    with open(os.path.join(out, "rooms-pools.txt"), "w", encoding="utf-8") as f:
-        # Tiles a row, a tile's pixels by night and by day, rooms, the back wall's share of the
-        # picture; then per kind: first tile, how many, its box's aspect and depth.
-        f.write("%d %d %d %d %.4f\n" % (PER_ROW, NIGHT_TILE, DAY_TILE, len(rooms), FAR))
-        for kind in KINDS:
-            idx = [i for i, r in enumerate(rooms) if r["kind"] == kind]
-            aspect, depth = SHAPES[kind]
-            f.write("%s %d %d %.4f %.4f\n" % (kind, idx[0] if idx else 0, len(idx), aspect, depth))
-    print("BAKE OK", len(rooms), "rooms", flush=True)
-
-
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:]
     try:
         if argv[0] == "survey":
             yaws = [int(v) for v in argv[3].split(",")] if len(argv) > 3 else [0, 60, 120, 180, 240, 300]
             survey(argv[1], argv[2], yaws, int(argv[4]) if len(argv) > 4 else 192)
-        elif argv[0] == "bake":
-            bake(argv[1], argv[2], argv[3])
         else:
-            raise ValueError("survey or bake")
+            raise ValueError("survey")
     except Exception as e:
         print("ROOMS FAILED", repr(e), flush=True)
         import traceback
@@ -373,5 +294,5 @@ def main():
         sys.exit(1)
 
 
-if __name__ == "__main__":   # render-offices.py imports the grading
+if __name__ == "__main__":   # make-rooms.py and bake-rooms.py import the grading
     main()

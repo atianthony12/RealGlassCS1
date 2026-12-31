@@ -1,0 +1,31 @@
+# The scanned materials make-rooms.py surfaces its rooms with: Poly Haven's (CC0,
+# https://polyhaven.com/license), 2k JPG (color, normal, roughness), downloaded by fetch-textures.ps1
+# into %LOCALAPPDATA%\RealGlass-build\textures -- outside the repo, never shipped. One slug a line.
+laminate_floor_02
+diagonal_parquet
+rectangular_parquet
+plank_flooring
+dark_wood
+dirty_carpet
+floor_tiles_06
+marble_01
+beige_wall_001
+white_plaster_02
+grey_plaster
+yellow_plaster
+painted_brick
+ceiling_interior
+poly_wool_herringbone
+rough_linen
+velour_velvet
+wool_boucle
+fabric_leather_02
+leather_white
+denim_fabric
+hessian_230
+brown_leather
+smooth_concrete_floor
+garage_floor
+wood_cabinet_worn_long
+concrete_floor_02
+terry_cloth

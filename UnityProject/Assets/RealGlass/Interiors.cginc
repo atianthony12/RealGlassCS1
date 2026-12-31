@@ -40,8 +40,10 @@ float _GiantMarshmallow;
 float4 _RGRoomShare;      // the share of rooms lit now: x homes, y offices and industry, z shops, w hotels, leisure, public
 float4 _RGRoomCurve;      // the same before the Interiors tab's lit share (the hour's curves alone): a building's own lit share x this
 float4 _RGRoomAtlasInfo;  // x tiles a row, y a night tile's pixels, z a day tile's pixels, w the back wall's share of a picture
-float _RGRoomAtlasRows;   // rows of tiles (16 x 8 since 2026-11-08; 0 unset: as many as a row has tiles)
-float4 _RGRoomPools[8];   // per kind of room (Interiors.Pool*): x its first tile, y how many, z its box's aspect, w its depth (half-heights)
+float _RGRoomAtlasRows;   // rows of tiles (0 unset: as many as a row has tiles)
+#define RG_ROOM_LIST 64   // RoomAtlas.MaxRooms
+float4 _RGRoomPools[8];   // per kind of room (Interiors.Pool*): x its first room, y how many, z its box's aspect, w its usual depth (half-heights)
+float4 _RGRoomList[RG_ROOM_LIST]; // per room: x its tile, y its depth (half-heights), z and w its near and far furniture layers (RoomLayer; 0 none)
 sampler2D _RGRoomAtlas;   // the rooms by night, each lit by its own lamps in a neutral white (sRGB DXT1)
 sampler2D _RGRoomAtlasDay;// the same rooms by day, in the same places
 float4 _RGRoomFitInfo;    // x 1 while both below are bound, y their rows, z a row's texels
@@ -484,6 +486,7 @@ float RoomShape(float3 rel, float3 n, float3 t, float3 P, float footprint)
 
 // The share of a storey that is floor slab and ceiling, dark at night, where the asset painted no
 // window of its own (a curtain wall's spandrel): bottom, top.
+#define RG_CURTAIN_BACK 0.12      // a curtain hangs this far behind the glass, metres
 #define RG_ROOM_SLAB float2(0.14, 0.06)
 
 // Where the rooms stand on a building: fitted to its asset's own windows (RoomFit.cs, measured from
@@ -598,9 +601,12 @@ float RoomFrontHeight(float aspect, float2 windowSize, bool grid)
 // (interior mapping, van Dongen 2008; one picture per room, SimCity 2013 as Ben Golus wrote it up).
 // _RGRooms3.x blends from the flat picture on the glass (0) to the box (1). Mirrored for half the
 // rooms; the window's place in the room's front a room's own (crop). q, windowMin: in the building's
-// frame (RoomFrame).
+// frame (RoomFrame). Out: the ray in the room's frame (half-heights: F on the front, d its direction),
+// the picture's camera's distance, and shrink, how much smaller than at the front the picture shows
+// what the ray lands on (its texels are that much finer there: a level of detail sharper).
 float2 RoomPictureUV(float aspect, float depth, float2 q, float3 V, float3 n, float3 t,
-                     float2 windowMin, float2 windowSize, bool grid, float seed)
+                     float2 windowMin, float2 windowSize, bool grid, float seed,
+                     out float3 F, out float3 d, out float cam, out float shrink)
 {
     // The front, in metres, round the window: the window at a place of the room's own within it.
     float frontH = RoomFrontHeight(aspect, windowSize, grid);
@@ -611,8 +617,8 @@ float2 RoomPictureUV(float aspect, float depth, float2 q, float3 V, float3 n, fl
 
     // Into the box: the front point and the view's direction in the room's frame (half-heights).
     float mirror = RoomRand(seed, 4.0) < 0.5 ? -1.0 : 1.0;
-    float3 F = float3((onFront.x * 2.0 - 1.0) * aspect * mirror, onFront.y * 2.0 - 1.0, 0.0);
-    float3 d = float3(dot(V, t) * mirror, V.y, max(dot(V, -n), 1e-3));
+    F = float3((onFront.x * 2.0 - 1.0) * aspect * mirror, onFront.y * 2.0 - 1.0, 0.0);
+    d = float3(dot(V, t) * mirror, V.y, max(dot(V, -n), 1e-3));
     float sx = d.x >= 0.0 ? 1.0 : -1.0, sy = d.y >= 0.0 ? 1.0 : -1.0;
     float tx = (sx * aspect - F.x) / (abs(d.x) > 1e-5 ? d.x : sx * 1e-5);
     float ty = (sy - F.y) / (abs(d.y) > 1e-5 ? d.y : sy * 1e-5);
@@ -621,11 +627,76 @@ float2 RoomPictureUV(float aspect, float depth, float2 q, float3 V, float3 n, fl
 
     // Through the picture's camera.
     float backShare = clamp(_RGRoomAtlasInfo.w, 0.05, 0.95);
-    float cam = backShare * depth / (1.0 - backShare);
-    float2 box = H.xy * (cam / (cam + H.z));
+    cam = backShare * depth / (1.0 - backShare);
+    float k = cam / (cam + H.z), deep = saturate(_RGRooms3.x);
+    shrink = lerp(1.0, k, deep);
+    float2 box = H.xy * k;
     float2 boxUV = float2(box.x / aspect, box.y) * 0.5 + 0.5;
     float2 flatUV = float2(F.x / aspect, F.y) * 0.5 + 0.5;
-    return lerp(flatUV, boxUV, saturate(_RGRooms3.x));
+    return lerp(flatUV, boxUV, deep);
+}
+
+// One layer of a room's furniture: a plane across the room at a depth of its own, wall to wall and from
+// the floor up to "top" (planes in depth behind the window: Twinmotion's parallax windows). What the ray
+// sees on it, premultiplied, its cover in a; nothing where it meets a wall, the floor or the ceiling first.
+// code: _RGRoomList's -- the top in 16ths of the half-height above the floor, plus the plane's place in
+// the room's depth. The picture is half a tile: the near layer the lower, the far one the upper.
+float4 RoomLayer(sampler2D atlas, float code, float upper, float2 tileXY, float2 grid2, float tilePx,
+                 float3 F, float3 d, float aspect, float depth, float cam, float frontH, float footprint)
+{
+    float high = floor(code) / 16.0;                    // the plane's height, half-heights
+    float z = frac(code) * depth;
+    // At room depth 0 (a flat picture on the glass) where the room's own picture has it.
+    float2 p = lerp(F.xy * (cam + z) / cam, F.xy + d.xy * (z / d.z), saturate(_RGRooms3.x));
+    float2 uv = float2(p.x / aspect * 0.5 + 0.5, (p.y + 1.0) / high);
+    float inside = step(abs(uv.x - 0.5), 0.5) * step(abs(uv.y - 0.5), 0.5);
+
+    // Its texels a metre, the denser way; the reads kept inside its half at that level.
+    float dense = tilePx / frontH * max(1.0 / aspect, 1.0 / high);
+    float lod = clamp(log2(max(footprint * 0.7 * dense, 1e-4)), 0.0, log2(tilePx) - 3.0);
+    float edge = 0.5 * exp2(ceil(lod)) / tilePx;
+    uv = clamp(uv, float2(edge, 2.0 * edge), 1.0 - float2(edge, 2.0 * edge));
+#if defined(SHADER_API_GLCORE)
+    // OpenGL reads the format without its alpha, only the empty texels' black: one whole texel at a time, or
+    // the black mixed into an edge would outline the furniture.
+    lod = floor(lod + 0.5);
+    float2 texels = tilePx * exp2(-lod) * float2(1.0, 0.5);
+    uv = (floor(uv * texels) + 0.5) / texels;
+#endif
+    float4 c = tex2Dlod(atlas, float4((tileXY + float2(uv.x, (uv.y + upper) * 0.5)) / grid2, 0.0, lod));
+    c.rgb = Finite(c.rgb);
+#if defined(SHADER_API_GLCORE)
+    // Every texel that is not empty is brighter than black (bake-rooms.py, FLOOR).
+    c.a = saturate(max(max(c.r, c.g), c.b) * 160.0);
+#endif
+    return c * inside;
+}
+
+// The room's picture: its shell on the box, its furniture's layers over it, far then near.
+float3 RoomPicture(sampler2D atlas, float4 room, float2 tileUV, float2 grid2, float tilePx, float3 F, float3 d,
+                   float aspect, float cam, float shrink, float frontH, float footprint)
+{
+    // The level of detail the pixel covers where its ray lands (a little sharper than its longest
+    // footprint), the reads kept inside the tile at that level.
+    float2 tileXY = float2(fmod(room.x, grid2.x), floor(room.x / grid2.x));
+    float lod = clamp(log2(max(footprint * 0.7 * shrink * tilePx / frontH, 1e-4)), 0.0, log2(tilePx));
+    float edge = min(0.5 * exp2(ceil(lod)) / tilePx, 0.5);
+    float3 c = Finite(tex2Dlod(atlas, float4((tileXY + clamp(tileUV, edge, 1.0 - edge)) / grid2, 0.0, lod)).rgb);
+    float next = room.x + 1.0;
+    tileXY = float2(fmod(next, grid2.x), floor(next / grid2.x));
+    [branch]
+    if (room.w > 0.0)
+    {
+        float4 l = RoomLayer(atlas, room.w, 1.0, tileXY, grid2, tilePx, F, d, aspect, room.y, cam, frontH, footprint);
+        c = c * (1.0 - l.a) + l.rgb;
+    }
+    [branch]
+    if (room.z > 0.0)
+    {
+        float4 l = RoomLayer(atlas, room.z, 0.0, tileXY, grid2, tilePx, F, d, aspect, room.y, cam, frontH, footprint);
+        c = c * (1.0 - l.a) + l.rgb;
+    }
+    return c / RG_ROOM_TILE_MEAN;
 }
 
 // What the room behind this pixel of glass sends through it, by night and by day, once through the
@@ -750,33 +821,39 @@ float RoomsBehind(float3 P, float3 n, float3 t, float3 V, float baseY, float foo
     if (detail > 0.0)
     {
         float4 range = _RGRoomPools[(int)pool];
-        float tile = range.x + min(floor(RoomRand(seed, 3.0) * range.y), max(range.y - 1.0, 0.0));
+        // Which of its kind's rooms: every other one, by its place in the grid, so that no two next to or
+        // over each other are the same.
+        float odd = range.y > 1.5 ? frac((cellId.x + cellId.y) * 0.5) * 2.0 : 0.0;
+        float half_ = max(floor((range.y - odd + 1.0) * 0.5), 1.0);
+        float index = range.x + min(floor(RoomRand(seed, 3.0) * half_), half_ - 1.0) * 2.0 + odd;
+        float4 room = _RGRoomList[(int)clamp(index, 0.0, RG_ROOM_LIST - 1.0)];
         float perRow = max(_RGRoomAtlasInfo.x, 1.0);
         float2 grid2 = float2(perRow, _RGRoomAtlasRows > 0.5 ? _RGRoomAtlasRows : perRow);
-        float2 tileXY = float2(fmod(tile, perRow), floor(tile / perRow));
-        float2 tileUV = RoomPictureUV(range.z, range.w, q, V, n, t, bandMin, bandSize, grid, seed);
+        float3 F, d;
+        float cam, shrink;
+        float2 tileUV = RoomPictureUV(range.z, room.y, q, V, n, t, bandMin, bandSize, grid, seed, F, d, cam, shrink);
+        float frontH = RoomFrontHeight(range.z, bandSize, grid);
 
-        // The level of detail the pixel covers (a little sharper than its longest footprint), the
-        // reads kept inside the tile at that level. The picture spans the room's front: a little
-        // more than the window.
-        float tileMetres = RoomFrontHeight(range.z, bandSize, grid);
-        float nightPx = max(_RGRoomAtlasInfo.y, 1.0), dayPx = max(_RGRoomAtlasInfo.z, 1.0);
-        float lodN = clamp(log2(max(footprint * 0.7 * nightPx / tileMetres, 1e-4)), 0.0, log2(nightPx));
-        float lodD = clamp(log2(max(footprint * 0.7 * dayPx / tileMetres, 1e-4)), 0.0, log2(dayPx));
-        float marginN = 0.5 * exp2(lodN) / nightPx, marginD = 0.5 * exp2(lodD) / dayPx;
-        float2 uvN = (tileXY + clamp(tileUV, marginN, 1.0 - marginN)) / grid2;
-        float2 uvD = (tileXY + clamp(tileUV, marginD, 1.0 - marginD)) / grid2;
-        float3 picN = Finite(tex2Dlod(_RGRoomAtlas, float4(uvN, 0.0, lodN)).rgb) / RG_ROOM_TILE_MEAN;
-        float3 picD = Finite(tex2Dlod(_RGRoomAtlasDay, float4(uvD, 0.0, lodD)).rgb) / RG_ROOM_TILE_MEAN;
+        // The night's picture only when some of the night shows, the day's only by day.
+        float3 picN = float3(1.0, 1.0, 1.0), picD = float3(1.0, 1.0, 1.0);
+        [branch]
+        if (_RGLight.x < 1.0)
+            picN = RoomPicture(_RGRoomAtlas, room, tileUV, grid2, max(_RGRoomAtlasInfo.y, 1.0), F, d, range.z, cam, shrink, frontH, footprint);
+        [branch]
+        if (_RGLight.x * byDay > 0.0)
+            picD = RoomPicture(_RGRoomAtlasDay, room, tileUV, grid2, max(_RGRoomAtlasInfo.z, 1.0), F, d, range.z, cam, shrink, frontH, footprint);
 
         // By night lit by its lamp (or a television), else dark; by day by the sky's light, as dark
         // as today's inside on average.
         float3 nearNight = picN * (roomLight + dark);
         float3 nearDay = picD * dayDark;
 
-        // The curtain, at the glass: no slide. Lit from behind at night, by the sky by day.
+        // The curtain, a hand's breadth behind the glass: it slides a little against the frame as the view
+        // does (Forza Horizon 4's windows have theirs on a plane of its own). Lit from behind at night, by the sky by day.
         float trans;
-        cover = RoomCurtain(seed, pool, xy, bandSize, footprint, curtainShare, albedo, trans);
+        float2 behind = float2(dot(V, t), V.y) * (RG_CURTAIN_BACK * saturate(_RGRooms3.x) / max(dot(V, -n), 0.3));
+        float2 hung = saturate(xy + behind / bandSize);
+        cover = RoomCurtain(seed, pool, hung, bandSize, footprint, curtainShare, albedo, trans);
         nearNight = lerp(nearNight, roomLight * trans * albedo * 1.2 + dark * albedo, cover);
         nearDay = lerp(nearDay, _RGAmbSky.rgb * albedo * 0.55, cover);
 

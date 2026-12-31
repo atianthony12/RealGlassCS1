@@ -425,7 +425,7 @@ public static class GlassPreview
         string resources = Path.Combine(Path.GetDirectoryName(Application.dataPath), "../RealGlass/Resources");
         string nightFile = Path.Combine(resources, "rooms-night.bytes"), dayFile = Path.Combine(resources, "rooms-day.bytes");
         if (File.Exists(nightFile) && File.Exists(dayFile) && s.Rooms.Load(File.ReadAllBytes(nightFile), File.ReadAllBytes(dayFile)))
-            Debug.Log("RG PREVIEW: " + s.Rooms.Tiles + " rooms");
+            Debug.Log("RG PREVIEW: " + s.Rooms.RoomCount + " rooms");
         else
             Debug.Log("RG PREVIEW: no rooms (" + (File.Exists(nightFile) ? s.Rooms.Problem : "no " + nightFile) + ")");
         string grimeFile = Path.Combine(resources, "dirt-grime.bytes"), runsFile = Path.Combine(resources, "dirt-runs.bytes");

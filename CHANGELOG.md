@@ -50,6 +50,10 @@ the mod's name in the game.
 
 ### Changed
 
+- **The rooms behind the windows are remade**: 51 rooms, 45 of them new and built with scanned materials,
+  at twice the resolution by day and by night. Furniture now stands inside the room and shifts with the view,
+  curtains and blinds hang a little behind the glass, and two rooms side by side are never the same. There were
+  112 rooms before, at half that resolution. The mod is about 26 MB, up from 12 MB.
 - Foam moves toward the beach with each wave and flows back out as the water recedes. Traces of foam
   linger between waves.
 - The live sky in the glass and the water is redrawn only as it changes, not in full every frame: less work

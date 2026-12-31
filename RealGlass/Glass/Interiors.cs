@@ -199,7 +199,7 @@ namespace RealGlass.Glass
                     bool working = k == PoolShop || k == PoolIndustry || k == PoolPublic;
                     pool = working && office.y > 0.5f ? office : (home.y > 0.5f ? home : office);
                     if (pool.y < 0.5f)
-                        pool = new Vector4(0f, Mathf.Max(atlas.Tiles, 1), atlas.Pools[k].z, atlas.Pools[k].w);
+                        pool = new Vector4(0f, Mathf.Max(atlas.RoomCount, 1), atlas.Pools[k].z, atlas.Pools[k].w);
                 }
                 PoolsOut[k] = pool;
             }

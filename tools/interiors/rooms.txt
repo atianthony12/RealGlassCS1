@@ -1,144 +1,79 @@
-# The rooms behind the glass: one picture each, cut out of a Poly Haven indoor panorama (CC0,
-# https://polyhaven.com/hdris/indoor) by render-rooms.py -- see build-rooms.ps1.
+# The rooms behind the glass, packed by bake-rooms.py (build-rooms.ps1 runs it all).
 #
-#   slug  yaw  pitch  fov  kind  [lamp x,y ...]
-#   @name kind      a room of our own, rendered by render-offices.py (no panorama)
+#   @name kind                                a room of our own (make-rooms.py): two tiles, its shell and
+#                                             its two furniture layers
+#   slug  yaw  pitch  fov  kind  [lamp x,y ...]   a photographed one: a Poly Haven indoor panorama (CC0,
+#                                             https://polyhaven.com/hdris/indoor) cut to a box room
+#                                             (render-rooms.py): one tile
 #
-# yaw / pitch / fov in degrees (the survey's yaw: 0 looks along the panorama's middle); kind one of
-# home office shop hotel leisure public industry; a lamp x,y (0..1 from the picture's bottom left)
-# is where the night picture's light falls from (none: one high in the middle).
-# Chosen by eye from a survey of 73 panoramas x 6 directions (2026-10-07). Left out: any view with
-# people in it (blender_institute), walls of paintings (art_studio, artist_workshop, country_club),
-# readable signs and brands (phone_shop 240, newman_lobby 240), bathrooms, photo studios.
+# 96 tiles in all. yaw / pitch / fov in degrees (the survey's yaw: 0 looks along the panorama's middle);
+# kind one of home office shop hotel leisure public industry; a lamp x,y (0..1 from the picture's bottom
+# left) is where the night picture's light falls from (none: one high in the middle).
+# The photographs kept (of 62 until 2026-12-31): the ones whose own walls are near enough a box's, with an
+# open floor -- in the others the furniture near the camera smears over the walls. No people, no walls of
+# paintings, no readable signs or brands.
 
-# ---- homes (26) ----
-anniversary_lounge      120  -5  75  home     0.5,0.85 0.15,0.45
-anniversary_lounge      180  -5  75  home
-blinds                   60  -5  75  home     0.5,0.9
-blinds                  120  -5  75  home     0.6,0.85
-cayley_interior         180  -5  75  home     0.4,0.9
-cayley_interior         240  -5  75  home     0.5,0.85 0.85,0.4
-combination_room        120  -5  75  home     0.5,0.85 0.2,0.5
-combination_room        180  -5  75  home
-combination_room        300  -5  75  home     0.15,0.5
-fireplace                60  -5  75  home     0.3,0.5
-fireplace               180  -5  75  home
-fireplace               240  -5  75  home     0.7,0.5
-kiara_interior           60  -5  75  home     0.3,0.6
-entrance_hall            60  -5  75  home     0.5,0.85
-kiara_interior            0  -5  75  home     0.8,0.5
-kiara_interior          180  -5  75  home     0.5,0.9
-kiara_interior          240  -5  75  home     0.3,0.6
-lythwood_lounge           0  -5  75  home
-lythwood_lounge         120  -5  75  home     0.5,0.85 0.85,0.45
-lythwood_lounge         240  -5  75  home     0.5,0.8
-reading_room             60  -5  75  home     0.75,0.45
-reading_room            120  -5  75  home     0.35,0.6
-reading_room            180  -5  75  home
-wooden_lounge             0  -5  75  home     0.4,0.85
-wooden_lounge           180  -5  75  home
+# ---- home ----
 cabin                   120  -5  75  home     0.5,0.75
+lythwood_lounge         240  -5  75  home     0.5,0.8
+@living_modern home
+@living_classic home
+@living_loft home
+@bedroom_modern home
+@bedroom_warm home
+@kitchen_modern home
+@dining home
+@study home
+@home_office home
+@tv_lounge home
 
-# ---- homes of our own (11): render-offices.py, furnished with Poly Haven's CC0 models (2026-11-08) ----
-@home_living_1 home
-@home_living_2 home
-@home_living_3 home
-@home_bedroom_1 home
-@home_bedroom_2 home
-@home_dining_1 home
-@home_dining_2 home
-@home_study_1 home
-@home_study_2 home
-@home_lounge_1 home
-@home_lounge_2 home
+# ---- office ----
+@openplan_blue office
+@openplan_white office
+@openplan_ochre office
+@benching_green office
+@benching_oak office
+@cubicles office
+@boardroom office
+@huddle office
+@executive office
+@manager office
+@reception office
+@breakout office
 
-# ---- offices (8): no open-plan office among Poly Haven's panoramas ----
-poly_haven_studio        60  -5  75  office   0.3,0.9 0.7,0.9
-poly_haven_studio       120  -5  75  office   0.3,0.9 0.7,0.9
-poly_haven_studio       180  -5  75  office   0.3,0.9 0.7,0.9
-poly_haven_studio       240  -5  75  office   0.3,0.9 0.7,0.9
-church_meeting_room       0  -5  75  office   0.5,0.9
-vintage_measuring_lab   120  -5  75  office   0.3,0.9 0.7,0.9
-vintage_measuring_lab   180  -5  75  office   0.3,0.9 0.7,0.9
-unfinished_office_night 240  -5  75  office   0.5,0.9
+# ---- shop ----
+@grocery shop
+@boutique_light shop
+@boutique_dark shop
+@electronics shop
+@pharmacy shop
+@bank shop
+@bookshop shop
+@bakery shop
 
-# ---- offices of our own (24): render-offices.py (2026-11-08; the hotel room and the empty room left) ----
-@office_openplan_1 office
-@office_openplan_2 office
-@office_openplan_3 office
-@office_openplan_4 office
-@office_openplan_5 office
-@office_benching_1 office
-@office_benching_2 office
-@office_benching_3 office
-@office_cubicles_1 office
-@office_cubicles_2 office
-@office_cubicles_3 office
-@office_meeting_1 office
-@office_meeting_2 office
-@office_meeting_3 office
-@office_meeting_4 office
-@office_private_1 office
-@office_private_2 office
-@office_private_3 office
-@office_private_4 office
-@office_reception_1 office
-@office_reception_2 office
-@office_breakout_1 office
-@office_breakout_2 office
-@office_print_1 office
-
-# ---- shops (6) ----
-decor_shop                0  -5  75  shop     0.3,0.9 0.7,0.9
-decor_shop              120  -5  75  shop     0.5,0.9
-phone_shop              120  -5  75  shop     0.3,0.9 0.7,0.9
-witsand_woolshop         60  -5  75  shop     0.5,0.9
-witsand_woolshop        120  -5  75  shop     0.5,0.9
-gear_store               60  -5  75  shop     0.5,0.9
-
-# ---- shops of our own (15): render-offices.py (2026-11-08) ----
-@shop_grocery_1 shop
-@shop_grocery_2 shop
-@shop_clothing_1 shop
-@shop_clothing_2 shop
-@shop_clothing_3 shop
-@shop_electronics_1 shop
-@shop_electronics_2 shop
-@shop_pharmacy_1 shop
-@shop_pharmacy_2 shop
-@shop_cafe_1 shop
-@shop_cafe_2 shop
-@shop_bank_1 shop
-@shop_bank_2 shop
-@shop_books_1 shop
-@shop_books_2 shop
-
-# ---- hotels (6) ----
-hotel_room              120  -5  75  hotel    0.5,0.8
+# ---- hotel ----
 hotel_room              300  -5  75  hotel    0.4,0.6
 lythwood_room           180  -5  75  hotel    0.55,0.5
-lythwood_room           300  -5  75  hotel    0.3,0.5
 relax_inn_seaview_suite 120  -5  75  hotel    0.2,0.45 0.8,0.45
-relax_inn_seaview_suite 300  -5  75  hotel    0.5,0.8
+@hotel_double hotel
+@hotel_twin hotel
+@hotel_suite hotel
 
-# ---- leisure: cafes, bars, restaurants (6) ----
-comfy_cafe              120  -5  75  leisure  0.5,0.8
-comfy_cafe              240  -5  75  leisure  0.3,0.7 0.75,0.7
-cowboy_town_saloon      120  -5  75  leisure  0.5,0.85
-warm_bar                 60  -5  75  leisure  0.5,0.85
-warm_restaurant_night   180  -5  75  leisure  0.5,0.8
-warm_reception_dinner   120  -5  75  leisure  0.5,0.85
+# ---- leisure ----
+@restaurant leisure
+@bar leisure
+@coffee_shop leisure
+@gym leisure
 
-# ---- public: hospitals, schools, halls (5) ----
-childrens_hospital       60  -5  75  public   0.5,0.9
-hospital_room_2         120  -5  75  public   0.5,0.9
-st_fagans_interior        0  -5  75  public   0.3,0.9 0.7,0.9
-school_hall              60  -5  75  public   0.5,0.9
+# ---- public ----
 newman_cafeteria        240  -5  75  public   0.3,0.9 0.7,0.9
+@classroom public
+@ward public
+@waiting public
+@library public
 
-# ---- industry (5) ----
-machine_shop_01          60  -5  75  industry 0.3,0.9 0.7,0.9
-machine_shop_01         240  -5  75  industry 0.3,0.9 0.7,0.9
-carpentry_shop_01       180  -5  75  industry 0.5,0.9
-university_workshop     180  -5  75  industry 0.3,0.9 0.7,0.9
-small_workshop          120  -5  75  industry 0.5,0.9
+# ---- industry ----
+@warehouse industry
+@workshop industry
+@machine_hall industry
+@stockroom industry

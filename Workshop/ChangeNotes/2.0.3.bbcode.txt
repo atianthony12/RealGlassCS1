@@ -1,6 +1,10 @@
 [h1]Version 2.0.3[/h1]
 [b]Save your city before updating from 2.0.2.[/b] If the update arrives while you're playing, only the shore painting from your last save carries over from that version.
 
+[b]Parallax interiors[/b]
+[list]
+[*]The rooms are remade: sharper pictures, and furniture that shifts as you move the camera.
+[/list]
 [b]Glass and water[/b]
 [list]
 [*]Foam rolls toward the beach and drifts back out with the receding water. Older foam lingers between waves.

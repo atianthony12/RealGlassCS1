@@ -35,7 +35,7 @@ building gives that building its own glass.
   kinds of real architectural glass or a color of your own, reflecting the city, the buildings
   around it and a live sky with [Volumetric Weather](https://steamcommunity.com/sharedfiles/filedetails/?id=3805863507)'s
   clouds. Panes bend the reflections like on a real facade.
-- **Rooms**: photographed rooms behind the windows, picked by the building's kind, with lights that
+- **Rooms**: detailed rooms behind the windows, picked by the building's kind, with lights that
   turn on and off with the time of day.
 - **Water**: the sky and the city reflected in it, ocean waves that follow the weather, sun and
   moon glitter, foam along the shores and on wave fronts, and an underwater view.
@@ -112,8 +112,8 @@ the game's Mods folder). The compiled shaders are in the repo; after changing on
 
 The screen-space ray tracer is adapted from Morgan McGuire and Michael Mara's code (BSD 2-Clause).
 Everything else was written for this mod after published work, all credited in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The rooms are cut from
-[Poly Haven](https://polyhaven.com)'s CC0 panoramas, and the icons are based on
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The rooms are made with
+[Poly Haven](https://polyhaven.com)'s CC0 materials, models and panoramas, and the icons are based on
 [Lucide](https://lucide.dev)'s (ISC). Includes UnifiedUILib by kianzarrin and CitiesHarmony.API by
 boformer, thanks to both.
 
