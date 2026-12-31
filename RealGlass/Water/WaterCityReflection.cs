@@ -87,6 +87,12 @@ namespace RealGlass.Water
         // The buffer before the water (AfterFinalPass, after the surface's): the trace and the coverage.
         private readonly CommandBuffer _preBuffer;
         private bool _preCullHooked;
+        // THE FOG COUNTED ONCE (CityReflection.shader's composite): a half-size copy of the frame before the
+        // game's fog, taken at BeforeImageEffectsOpaque (the fog is an [ImageEffectOpaque], right after it).
+        private readonly CommandBuffer _fogBuffer;
+        private RenderTexture _preFog;
+        private static readonly int IdPreFog = Shader.PropertyToID("_RGWaterPreFog");
+        private static readonly int IdFogOnce = Shader.PropertyToID("_RGWaterFogOnce");
         private static readonly int IdTracedCards = Shader.PropertyToID("_RGWaterTracedCards");
         private static readonly int IdGathered = Shader.PropertyToID("_RGWaterGathered");
         private static readonly int IdOneMirror = Shader.PropertyToID("_RGWaterOneMirror");
@@ -108,6 +114,7 @@ namespace RealGlass.Water
             _cube = Cube("RealGlassWaterCube");
             _buffer = new CommandBuffer { name = "RealGlass water reflection" };
             _preBuffer = new CommandBuffer { name = "RealGlass water reflection, before the water" };
+            _fogBuffer = new CommandBuffer { name = "RealGlass water reflection, the frame before the fog" };
             _surface = new WaterSurfaceMask(surfaceShader);
         }
 
@@ -248,12 +255,15 @@ namespace RealGlass.Water
         /// FOG (AfterImageEffectsOpaque): a half-size copy of the frame, the city's light at the trace's hits in it
         /// (5) -- the frame as drawn, the mod's glass and the game's fog in it -- its history and streaks (3, 1),
         /// then onto the water (2). (Until 2.0.2 one buffer after the fog; the sky layer read the coverage a frame
-        /// old, reprojected.)
+        /// old, reprojected.) RIGHT BEFORE THE FOG (BeforeImageEffectsOpaque): a half-size copy of the frame, by
+        /// which the composite takes the fog's light on the reflected share out again (the reflected city has its own).
         /// </summary>
         private void Record(int width, int height)
         {
             _buffer.Clear();
             _preBuffer.Clear();
+            _fogBuffer.Clear();
+            Free(ref _preFog);
             Free(ref _frame);
             Free(ref _trace);
             Free(ref _traceCards);
@@ -290,6 +300,9 @@ namespace RealGlass.Water
             _material.SetTexture(IdGathered, _gathered);
             _material.SetTexture(IdHistory, _history);
             _material.SetTexture(IdHistory2, _history2);
+            _preFog = Target("RealGlassWaterPreFog", w, h, false);
+            _material.SetTexture(IdPreFog, _preFog);
+            _material.SetVector(IdFogOnce, new Vector4(1f, 0f, 0f, 0f));
             _historyFrames = 0;
 
             // Before the water: the rays and the coverage.
@@ -302,6 +315,10 @@ namespace RealGlass.Water
             _preBuffer.Blit(_accum2, _streaked2, _material, 1);
             _preBuffer.SetGlobalTexture(IdStreaked2, _streaked2);
             _preBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+
+            // Right before the game's fog: the frame as it was.
+            _fogBuffer.Blit(BuiltinRenderTextureType.CameraTarget, _preFog);
+            _fogBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
 
             // After the fog: the light at the hits, its history (against the flicker), onto the water.
             _buffer.Blit(BuiltinRenderTextureType.CameraTarget, _frame);
@@ -376,6 +393,7 @@ namespace RealGlass.Water
                     // After the water's own buffers at the final pass (the surface's: added by PrepareSurface,
                     // before this), so the trace sees this render's surface; buffers run in the order added.
                     camera.AddCommandBuffer(CameraEvent.AfterFinalPass, _preBuffer);
+                    camera.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _fogBuffer);
                     camera.AddCommandBuffer(CameraEvent.AfterImageEffectsOpaque, _buffer);
                     HookPreCull(true);
                     Log.Msg("water: the city is reflected on the captured water surface on '" + camera.name + "' (" + _frame.width + " x " + _frame.height +
@@ -385,6 +403,7 @@ namespace RealGlass.Water
                 else
                 {
                     camera.RemoveCommandBuffer(CameraEvent.AfterFinalPass, _preBuffer);
+                    camera.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _fogBuffer);
                     camera.RemoveCommandBuffer(CameraEvent.AfterImageEffectsOpaque, _buffer);
                     HookPreCull(false);
                     _historyFrames = 0;
@@ -527,6 +546,7 @@ namespace RealGlass.Water
                 if (_reflecting)
                 {
                     _camera.RemoveCommandBuffer(CameraEvent.AfterFinalPass, _preBuffer);
+                    _camera.RemoveCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, _fogBuffer);
                     _camera.RemoveCommandBuffer(CameraEvent.AfterImageEffectsOpaque, _buffer);
                 }
                 // Given back only when nothing else of ours wants it: the glass asks for it too.
@@ -614,7 +634,9 @@ namespace RealGlass.Water
             Detach();
             _buffer.Release();
             _preBuffer.Release();
+            _fogBuffer.Release();
             _surface.Destroy();
+            Free(ref _preFog);
             Free(ref _frame);
             Free(ref _trace);
             Free(ref _traceCards);

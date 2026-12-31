@@ -12,6 +12,8 @@ Shader "Hidden/RealGlassPreviewScreenFog"
     #include "UnityCG.cginc"
     UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
     float4 _FogParams0, _FogParams1, _FogPollutionParams, _FogNoiseGainConstrastStepScale;
+    // x this fog's noise (RG_FOGGAIN; 0 or unset = 1): a denser fog, for the low camera's case.
+    float _PreviewFogGain;
     samplerCUBE _PreviewFogSky;
 
     struct v2f
@@ -51,7 +53,7 @@ Shader "Hidden/RealGlassPreviewScreenFog"
         [unroll]
         for (int k = 0; k < 30; k++)
             noise += 0.5 * saturate((dist - k * stepM) / stepM);
-        noise = saturate(1.0 - exp2(noise * -0.0480898358) + _FogPollutionParams.w);
+        noise = saturate(1.0 - exp2(noise * (_PreviewFogGain > 0.0 ? _PreviewFogGain : 1.0) * -0.0480898358) + _FogPollutionParams.w);
         float amount = noise * distant * (1.0 - saturate(p.y * hx)) * (1.0 - sky);
         float3 colour = texCUBElod(_PreviewFogSky, float4(normalize(float3(d.x, 0.02, d.z)), 3.0)).rgb;
         return float4(colour, saturate(amount));

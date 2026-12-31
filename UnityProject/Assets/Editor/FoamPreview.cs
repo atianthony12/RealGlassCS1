@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using RealGlass.Glass;
 using RealGlass.Water;
 using UnityEditor;
 using UnityEngine;
@@ -1016,6 +1017,8 @@ public static partial class FoamPreview
 
             // The city reflection on the sea, as WaterCityReflection.Record records it.
             var reflection = new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/RealGlass/CityReflection.shader"));
+            // RG_WATERCARDS=1: compiled with the facade cards, as the game sets it (WaterCards below has the rest).
+            FacadeCards.SetReader(reflection, Environment.GetEnvironmentVariable("RG_WATERCARDS") == "1");
             // The sky the city takes the place of: the live sky, light already (the mod's with the sky layer).
             reflection.SetTexture("_RGWaterTheme", skyCube);
             var cube = WaterPreview.UnitCube();
@@ -1090,6 +1093,15 @@ public static partial class FoamPreview
                 mergeBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
                 camera.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, mergeBuffer);
             }
+            // The frame before the game's fog, half size, as the mod copies it (CityReflection's THE FOG COUNTED
+            // ONCE); RG_FOGONCE=0 draws without it (until 2026-12-31).
+            RenderTexture preFog = WaterPreview.Target(w, h, false);
+            reflection.SetTexture("_RGWaterPreFog", preFog);
+            reflection.SetVector("_RGWaterFogOnce", new Vector4(Environment.GetEnvironmentVariable("RG_FOGONCE") == "0" ? 0f : 1f, 0f, 0f, 0f));
+            var preFogBuffer = new CommandBuffer { name = "RealGlass water reflection, the frame before the fog (preview)" };
+            preFogBuffer.Blit(BuiltinRenderTextureType.CameraTarget, preFog);
+            preFogBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            camera.AddCommandBuffer(CameraEvent.BeforeImageEffectsOpaque, preFogBuffer);
             if (s_screenFog)
             {
                 // "screenfog 1" (2026-11-21): a stand-in for the game's distance and height fog over the opaque
@@ -2601,7 +2613,10 @@ public static partial class FoamPreview
         Shader.SetGlobalVector("_NightHorizonColor", new Vector4(0.055f, 0.060f, 0.065f, 0f) * nightTime);
         Shader.SetGlobalVector("_ColorCorrection", new Vector4(1f, 2f, 0f, 0f));
         Shader.SetGlobalFloat("_SunSize", 32f);
-        Shader.SetGlobalVector("_FogParams0", new Vector4(0f, 0.00223f, 1f / 596f, 10136f));
+        // RG_FOGSTART=m, RG_FOGGAIN=x: a denser fog than the default map's, nearer (the low camera's case).
+        string fogStart = Environment.GetEnvironmentVariable("RG_FOGSTART"), fogGain = Environment.GetEnvironmentVariable("RG_FOGGAIN");
+        Shader.SetGlobalVector("_FogParams0", new Vector4(0f, 0.00223f, 1f / (string.IsNullOrEmpty(fogStart) ? 596f : WaterPreview.F(fogStart)), 10136f));
+        Shader.SetGlobalFloat("_PreviewFogGain", string.IsNullOrEmpty(fogGain) ? 1f : WaterPreview.F(fogGain));
         Shader.SetGlobalVector("_FogParams1", new Vector4(1f / 5000f, 0.20f, 1f, 1278f));
         Shader.SetGlobalVector("_FogPollutionParams", new Vector4(0f, 0f, 1f / 3000f, 0f));
         Shader.SetGlobalVector("_FogPollutionColor", new Vector4(0.5f, 0.5f, 0.5f, 1f));
@@ -2973,6 +2988,40 @@ public static partial class FoamPreview
             eye = new Vector3(-1000f, SeaLevel + 6f, -700f);
             at = eye + new Vector3(Mathf.Cos(1f * Mathf.Deg2Rad), -Mathf.Sin(1f * Mathf.Deg2Rad), 0f) * 1000f;
         }
+        else if (view == "mirroredge" || view == "mirrorlow")
+        {
+            // "mirroredge": the mirror view turned 32 deg right, the hill across the frame's LEFT edge (the
+            // reflections at the screen's side edges); "mirrorlow": 1.5 m over the water looking level at the
+            // hill (a low camera: the far shore's reflection under the game's fog).
+            bool edge = view == "mirroredge";
+            eye = new Vector3(-1000f, SeaLevel + (edge ? 6f : 1.5f), -700f);
+            float yaw = (edge ? -32f : 0f) * Mathf.Deg2Rad;
+            float down = (edge ? 1f : 0.3f) * Mathf.Deg2Rad;
+            at = eye + new Vector3(Mathf.Cos(down) * Mathf.Cos(yaw), -Mathf.Sin(down), Mathf.Cos(down) * Mathf.Sin(yaw)) * 1000f;
+        }
+        else if (view == "mirrorlowfar")
+        {
+            // 1.5 m over the water at the sea's far edge, the hill ~2 km off: more fog under its reflection.
+            eye = new Vector3(-1950f, SeaLevel + 1.5f, -700f);
+            float down = 0.15f * Mathf.Deg2Rad;
+            at = eye + new Vector3(Mathf.Cos(down), -Mathf.Sin(down), 0f) * 1000f;
+        }
+        else if (view.EndsWith("cs2", StringComparison.Ordinal))
+        {
+            // "cs2", "nightcs2": 18 m over the sea, the towers ashore ~2 km ahead, a 40 deg field of view (set
+            // below) pitched 2.7 deg up: the skyline standing in the water.
+            eye = new Vector3(-1900f, SeaLevel + 18f, 60f);
+            float pitch = 2.7f * Mathf.Deg2Rad;
+            at = eye + new Vector3(Mathf.Cos(pitch), Mathf.Sin(pitch), 0f) * 1000f;
+        }
+        else if (view.EndsWith("towercut", StringComparison.Ordinal))
+        {
+            // "towercut", "nighttowercut": 12 m over the sea, past the surf, 10 deg down: the towers ashore
+            // reach over the frame's top, their reflections' far ends lie on the water in view.
+            eye = new Vector3(-240f, SeaLevel + 12f, -20f);
+            float down = 10f * Mathf.Deg2Rad;
+            at = eye + new Vector3(Mathf.Cos(down), -Mathf.Sin(down), 0f) * 1000f;
+        }
         else if (view == "mirrorfar")
         {
             // The one mirror's fog gate (2026-11-21): 30 m over the sea, 2 km out, looking 1 deg down: the hill's
@@ -3043,8 +3092,101 @@ public static partial class FoamPreview
 
         cameraObject.transform.position = eye;
         cameraObject.transform.rotation = Quaternion.LookRotation(at - eye);
+        cameraObject.GetComponent<Camera>().fieldOfView = view.EndsWith("cs2", StringComparison.Ordinal) ? 40f : 45f;
         BoltIntoCube(cameraObject, capture, skyCube);
+        if (Environment.GetEnvironmentVariable("RG_WATERCARDS") == "1")
+            WaterCards(sun, night, towers, eye);
         return night;
+    }
+
+    private static CityMap s_cardMap;
+    private static FacadeCards s_cards;
+    private static readonly List<UnityEngine.Object> s_cardAssets = new List<UnityEngine.Object>();
+
+    /// <summary>
+    /// RG_WATERCARDS=1 (2026-12-31, the towers cut by the screen's top): the mod's city map and facade cards
+    /// (the same files) for the preview's towers, so the reflection's trace answers off the screen as it does
+    /// in the game. RG_CARDFOCUS="x,z": the map's middle (the game's: the ground point its camera turns
+    /// round); unset, 200 m ahead of the eye. RG_CARDWALK="cells,blocks" (High's 64,24). RG_CARDDEBUG=1:
+    /// green where a card answered, red where the screen did. By day the colours are right; at night a lit
+    /// window is a stand-in's.
+    /// </summary>
+    private static void WaterCards(Light sun, bool night, List<Tower> towers, Vector3 eye)
+    {
+        if (s_cardMap == null)
+        {
+            s_cardMap = new CityMap();
+            s_cards = new FacadeCards(AssetDatabase.LoadAssetAtPath<Shader>("Assets/RealGlass/FacadeCardBake.shader"));
+            if (!s_cards.Create(2048, 32, 64, 16, 32, 1024))
+                throw new Exception("FacadeCards.Create: " + s_cards.Problem);
+        }
+        foreach (UnityEngine.Object old in s_cardAssets)
+            UnityEngine.Object.DestroyImmediate(old);
+        s_cardAssets.Clear();
+        // No shine (_XYSMap.z = 1: specular 0).
+        var xys = new Texture2D(1, 1, TextureFormat.RGBA32, false, true);
+        xys.SetPixel(0, 0, new Color(0.5f, 0.5f, 1f, 1f));
+        xys.Apply();
+        s_cardAssets.Add(xys);
+
+        string[] focus = (Environment.GetEnvironmentVariable("RG_CARDFOCUS") ?? "").Split(',');
+        float fx = focus.Length == 2 ? WaterPreview.F(focus[0]) : eye.x + 200f, fz = focus.Length == 2 ? WaterPreview.F(focus[1]) : eye.z;
+        s_cardMap.Begin(fx, fz);
+        s_cards.BeginBuildings(fx, fz);
+        int id = 0;
+        foreach (Tower t in towers)
+        {
+            if (t.ShoreOnly || t.MirrorOnly)
+                continue;
+            id++;
+            Material look = night ? t.Night : t.Day;
+            Vector3 size = t.Renderer.transform.localScale;
+            // The cube at its real size, standing on its base (the cards' boxes are in metres).
+            var mesh = UnityEngine.Object.Instantiate(t.Renderer.GetComponent<MeshFilter>().sharedMesh);
+            Vector3[] vertices = mesh.vertices;
+            for (int i = 0; i < vertices.Length; i++)
+                vertices[i] = new Vector3(vertices[i].x * size.x, (vertices[i].y + 0.5f) * size.y, vertices[i].z * size.z);
+            mesh.vertices = vertices;
+            mesh.RecalculateBounds();
+            // The facade x the tower's colour, and its lit windows as the game's illumination value (0.45: always on).
+            var facade = (Texture2D)look.mainTexture;
+            Color[] px = facade.GetPixels();
+            var glow = new Color[px.Length];
+            for (int i = 0; i < px.Length; i++)
+            {
+                glow[i] = new Color(0f, 0f, px[i].a > 0.5f ? 0.45f : 0f, 0f);
+                px[i] = new Color(Mathf.LinearToGammaSpace(px[i].r) * look.color.r, Mathf.LinearToGammaSpace(px[i].g) * look.color.g,
+                                  Mathf.LinearToGammaSpace(px[i].b) * look.color.b, 1f);
+            }
+            var main = new Texture2D(facade.width, facade.height, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Repeat };
+            main.SetPixels(px);
+            main.Apply(true);
+            var aci = new Texture2D(facade.width, facade.height, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat };
+            aci.SetPixels(glow);
+            aci.Apply(true);
+            s_cardAssets.Add(mesh);
+            s_cardAssets.Add(main);
+            s_cardAssets.Add(aci);
+
+            Bounds b = mesh.bounds;
+            Vector3 at = t.Renderer.transform.position - new Vector3(0f, size.y * 0.5f, 0f);
+            Vector2 scale = look.mainTextureScale, offset = look.mainTextureOffset;
+            s_cardMap.AddBuilding(at, Quaternion.identity, b.min, b.max, null, id);
+            if (!s_cards.BakeInto(id, mesh, main, xys, aci, new Vector4(scale.x, scale.y, offset.x, offset.y), b.min, b.max, 0.95f))
+                throw new Exception("FacadeCards.BakeInto: tower " + id);
+            s_cards.SetBuilding(id, at, 0f, id);
+        }
+        s_cardMap.Finish();
+        s_cards.Upload();
+        s_cardMap.Bind(true);
+        s_cards.Bind();
+        string[] walk = (Environment.GetEnvironmentVariable("RG_CARDWALK") ?? "64,24").Split(',');
+        Shader.SetGlobalVector("_RGBudget", new Vector4(WaterPreview.F(walk[0]), WaterPreview.F(walk[1]), 0f, 0f));
+        GlassPreview.CardLight(sun);
+        FacadeCards.SetNight(false);
+        FacadeCards.SetMode(true, false, Environment.GetEnvironmentVariable("RG_CARDDEBUG") == "1" ? 1f : 0f);
+        FacadeCardGain.Apply(false, 20f, 0.25f, 4f);
+        Debug.Log("FOAM PREVIEW: water cards: " + id + " towers, the map round (" + fx + ", " + fz + "), walk " + walk[0] + "+" + walk[1]);
     }
 
     private static GameObject s_bolt;

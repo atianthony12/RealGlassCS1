@@ -49,6 +49,13 @@ the mod's name in the game.
   info view had been open. Sub-buildings now always follow their main building.
 - See-through props with glass or water on them could grow brighter and brighter where their panes overlap.
   They now stay steady.
+- Under the water, with another mod that adds haze or light by distance, the outlines of the city above showed
+  through. They no longer do (Windows and Linux; a Mac draws as before).
+- Reflections in the water faded out toward the left and right edges of the screen. They now reach the edges.
+- In fog, with the camera low over the water, a reflection could be brighter than the shore it mirrors, a pale
+  band along the far side. The fog is now counted once.
+- A tower cut off by the top of the screen could lose the rest of its reflection in the water when open water
+  lay in between. The reflection now goes on.
 
 ### Changed
 

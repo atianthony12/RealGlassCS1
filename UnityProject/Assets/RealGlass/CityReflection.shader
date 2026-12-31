@@ -303,6 +303,10 @@ Shader "RealGlass/CityReflection"
         float tPrev = 0.0;
         float t = t0;
         float hit = -1.0;
+#if defined(RG_FACADE_CARDS)
+        // How far the ray is known to run in the open: every step so far on the screen and before the scene.
+        float open = 0.0;
+#endif
         [loop]
         for (int s = 0; s < RG_MARCH; s++)
         {
@@ -316,6 +320,10 @@ Shader "RealGlass/CityReflection"
                 hit = t;
                 break;
             }
+#if defined(RG_FACADE_CARDS)
+            if (behind <= 0.0 && open == tPrev)
+                open = t;
+#endif
             tPrev = t;
             t *= grow;
         }
@@ -337,7 +345,14 @@ Shader "RealGlass/CityReflection"
                     lo = mid;
             }
             float3 at = Project(p + r * hi);
-            screenFade = saturate(min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y)) / max(_RGWaterMarch.z, 1e-4));
+            // The sides (2026-12-31, the author's report: no reflections at the screen's edges): a mirror ray goes
+            // nearly straight up the screen, so a hit beside the frame's side is as good as any. Only a ray on its
+            // way out sideways fades: over as far as its hit went toward that side from the pixel, at most the
+            // edge's. The top and bottom keep the whole fade: there the ray does leave the screen.
+            float edge = max(_RGWaterMarch.z, 1e-4);
+            float left = clamp(uv.x - at.x, 1e-4, edge), right = clamp(at.x - uv.x, 1e-4, edge);
+            float sides = min(saturate(at.x / left), saturate((1.0 - at.x) / right));
+            screenFade = min(sides, saturate(min(at.y, 1.0 - at.y) / edge));
             screenFade *= 1.0 - smoothstep(0.7 * tMax, tMax, hi);
             hitUv = at.xy;
         }
@@ -354,7 +369,10 @@ Shader "RealGlass/CityReflection"
             float2 mapLo = _RGCityMapST.xy, mapHi = mapLo + _RGCityMapInfo.x * _RGCityMapST.z;
             float2 rxz = float2(abs(r.x) > 1e-6 ? r.x : 1e-6, abs(r.z) > 1e-6 ? r.z : 1e-6);
             float2 ta = (mapLo - p.xz) / rxz, tb = (mapHi - p.xz) / rxz;
-            float tIn = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), 0.0);
+            // And past the open water the screen already showed (2026-12-31, the author's report: a tower cut by the
+            // frame's top lost the rest of its reflection): from the water's point the walk spent its cells over
+            // the sea and gave up before the city. One step short of where the ray was last seen in the open.
+            float tIn = max(max(min(ta.x, tb.x), min(ta.y, tb.y)), open / grow);
             float tOut = min(max(ta.x, tb.x), max(ta.y, tb.y));
             if (tIn < tOut && tIn < tMax)
             {
@@ -366,7 +384,7 @@ Shader "RealGlass/CityReflection"
                     // The footprint: a texel of the trace at the water, spread along the way.
                     float texelAngle = 2.0 * _RGWaterStreak.y / max(abs(UNITY_MATRIX_P[1][1]), 1e-4);
                     CardSample card;
-                    CardLookup(start, r, tC, idC, texelAngle, texelAngle * tFlat, card);
+                    CardLookup(start, r, tC, idC, texelAngle, texelAngle * (tFlat + tIn), card);
                     float tCard = tIn + 0.01 + card.t;
                     if (card.found > 0.5 && tCard < tMax)
                     {
@@ -523,6 +541,15 @@ Shader "RealGlass/CityReflection"
         return History(i, true);
     }
 
+    // THE FOG COUNTED ONCE (2026-12-31, the author's report: a camera at the water's level, "part of the
+    // reflections becomes super strong ... with how the game's fog is drawn"). The game fogs the water's pixel
+    // (its surface is in the depth the fog reads), and the city's light added after the fog carries the fog of
+    // its own way already: the fog's light twice where the city is reflected, a pale band at the far shore.
+    // The composite takes the reflection's share of the light the fog ADDED here out again: the frame after it
+    // less the frame before it (_RGWaterPreFog, a half-size copy). x: 1 while that copy is made.
+    sampler2D _RGWaterPreFog;
+    float4 _RGWaterFogOnce;
+
     float4 fragComposite(v2f i) : SV_Target
     {
         float3 d = normalize(i.dir);
@@ -547,7 +574,19 @@ Shader "RealGlass/CityReflection"
         // frame's coverage and light, reprojected: a frame of error at every reflection's edge while the camera
         // moved.)
         if (_RGWaterOneMirror.x > 0.5)
-            return float4(max(added, 0.0), 0.0);
+        {
+            added = max(added, 0.0);
+            // THE FOG COUNTED ONCE (see _RGWaterFogOnce). Never below the frame's own pixel: the half-size
+            // copies against a full-size pixel can disagree at an edge.
+            if (_RGWaterFogOnce.x > 0.5)
+            {
+                float3 fogged = Finite(tex2Dlod(_RGWaterFrame, float4(uv, 0.0, 0.0)).rgb);
+                float3 clear = Finite(tex2Dlod(_RGWaterPreFog, float4(uv, 0.0, 0.0)).rgb);
+                float share = saturate(saturate(k / c.a) * min(_RGWaterGeom.y, 1.0) * RGSeaRho(-d.y));
+                added = max(added - share * max(fogged - clear, 0.0), 0.0);
+            }
+            return float4(added, 0.0);
+        }
 
         // THE SKY THE CITY TAKES THE PLACE OF, where the sky layer does not draw (our cube on the water;
         // 2.0.0, SkyEstimate has the why). How much light: the share of this pixel the city covers x the

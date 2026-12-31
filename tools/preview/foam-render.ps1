@@ -28,6 +28,11 @@
 #                             another mod's haze by the depth texture over each under column (2026-12-31,
 #                             Editor/PreviewLaterDepth.shader), twice: before (the scene's depth still there:
 #                             the city's outlines over the water) and after (WaterUnderDepth's)
+#   ... -Views "cs2,mirroredge,mirrorlow,mirrorlowfar,towercut,nightcs2,nighttowercut"   the city reflection's
+#                             views (2026-12-31): the skyline standing in the water, the hill across the
+#                             frame's side edge, a camera 1.5 m up, towers cut by the frame's top.
+#                             RG_FOGSTART=m and RG_FOGGAIN=x (environment, with -ScreenFog): a denser fog.
+#                             The mod's defaults: -Day 1 -Night 1 -Streaks 0 -Length 1.5 -SkyColumns "defaults::om=1"
 #   ... -Later 3              also the foam this many seconds later (the motion; 0: no such column)
 #   ... -Amount 1 -Shore 1 -Fast 1 -Front 1     the foam's amount and each source's share (1 = the model's)
 #   ... -Sources              a last column: each source's amount as a colour (red shore, green fast, blue fronts)
