@@ -118,6 +118,13 @@ public static partial class FoamPreview
         // the reflection only adds), 2 H1 (H0 + the city weighted as the layer weights the sky), 3 P (the layer
         // draws the city itself).
         public int OneMirror;
+        // "shotsheen K" (2026-12-31, WaterSky's THE SHEEN): the strength of the reflection's contrast from wave to
+        // wave, with or without a published sky (1 = real water's; 0, or no more than the Sky slider: none);
+        // "shotsheen off": none of it. Without the line the mod's default, only with a published sky.
+        public Vector4 Sheen = new Vector4(WaterOptics.WaveContrast, 0f, 0f, 0f);
+        // "shotrealsky 1" (2026-12-31): the shot's own sky cube published as another mod's real sky, at weight 1
+        // (WaterCommon.cginc's _RLSkyLightCube): the way the sheen comes on in the game.
+        public bool RealSky;
         // "shotpan deg", "shotzoom x": after the shot, the camera turned deg a frame (or its field of view x x a
         // frame) for 8 frames, then at rest for 4: the one mirror's one frame of lag (PanLag).
         public float Pan, Zoom = 1f;
@@ -260,6 +267,12 @@ public static partial class FoamPreview
     // default) the land as it is (3.6 m over the water at the views).
     private static float s_cutRiverBank = -1f;
 
+    /// <summary>A shot's Sheen from its line: "off" none of it, or its strength, published sky or not (y 1).</summary>
+    private static Vector4 SheenOf(string s)
+    {
+        return s == "off" ? Vector4.zero : new Vector4(WaterPreview.F(s), 1f, 0f, 0f);
+    }
+
     /// <summary>A run of frames for the flicker under temporal anti-aliasing (as WaterPreview's).</summary>
     private sealed class Seq
     {
@@ -268,7 +281,8 @@ public static partial class FoamPreview
         public float Seconds;
         public float Strength;
         // "seqlook ..." after it: the water's look for the run, as a shot's (null: the preview's own, the
-        // old cube at WaterOptics.SkyShare, as every run before 2026-11-21).
+        // old cube at WaterOptics.SkyShare, as every run before 2026-11-21). "seqrealsky 1", "seqsheen K" or
+        // "seqsheen off" after that: its RealSky and Sheen.
         public Shot Look;
         // "seqonemirror n": the one mirror's variant for the run (Shot.OneMirror; 0 today's).
         public int OneMirror;
@@ -537,6 +551,12 @@ public static partial class FoamPreview
             foreach (Renderer r in SkyRenderers)
                 r.enabled = layer;
             Shader.SetGlobalVector("_RGWaterSky", new Vector4(shot.SkyGain, SkyInfo.y, SkyInfo.z, 0f));
+            // Every shot sets it (the default most of them): a global, it would stay from the shot before.
+            Shader.SetGlobalVector("_RGWaterSheen", shot.Sheen);
+            // The published real sky likewise: the cube MapFor bound, or none of it.
+            if (shot.RealSky)
+                Shader.SetGlobalTexture("_RLSkyLightCube", Bound != null ? Bound : SkyCube);
+            Shader.SetGlobalFloat("_RLSkyLightCubeWeight", shot.RealSky ? 1f : 0f);
             Reflection.SetVector("_RGWaterGeom", new Vector4(SeaLevel, strength, shot.SkyGain, 1f));
             Water.SetColor("_BodyColour", shot.Body.HasValue ? shot.Body.Value : BodyColour);
             Water.SetFloat("_PreviewBodyGain", shot.BodyScale * (s_gameTone != 0 ? 0.1f : 1f));
@@ -843,6 +863,11 @@ public static partial class FoamPreview
                         SkyFog = p[6] != "0", Depth = p[7] != "0", Clarity = 20f, Distortion = 1f, DepthCaustics = 1f, Defaults = p[8] != "0",
                     };
                 }
+                // After a "seqlook": the run's published sky and the waves' contrast, as a shot's.
+                else if (p[0] == "seqrealsky" && seqs.Count > 0 && seqs[seqs.Count - 1].Look != null)
+                    seqs[seqs.Count - 1].Look.RealSky = p[1] != "0";
+                else if (p[0] == "seqsheen" && seqs.Count > 0 && seqs[seqs.Count - 1].Look != null)
+                    seqs[seqs.Count - 1].Look.Sheen = SheenOf(p[1]);
                 else if (p[0] == "flickercorridor")
                     flickerCorridor = WaterPreview.F(p[1]);
                 else if (p[0] == "waterdepth")
@@ -885,6 +910,10 @@ public static partial class FoamPreview
                     shots[shots.Count - 1].DrProbe = p[1] != "0";
                 else if (p[0] == "onemirror" && shots.Count > 0)
                     shots[shots.Count - 1].OneMirror = int.Parse(p[1], CultureInfo.InvariantCulture);
+                else if (p[0] == "shotsheen" && shots.Count > 0)
+                    shots[shots.Count - 1].Sheen = SheenOf(p[1]);
+                else if (p[0] == "shotrealsky" && shots.Count > 0)
+                    shots[shots.Count - 1].RealSky = p[1] != "0";
                 else if (p[0] == "shotpan" && shots.Count > 0)
                     shots[shots.Count - 1].Pan = WaterPreview.F(p[1]);
                 else if (p[0] == "shotzoom" && shots.Count > 0)
@@ -1506,9 +1535,10 @@ public static partial class FoamPreview
                 scene.MapFor(s.Look);
                 scene.SkyFor(s.Look, s.Strength);
                 scene.DepthFor(s.Look);
-                scene.Log.Add(string.Format(CultureInfo.InvariantCulture, "flicker {0}'s look: the sky layer at {1:F4}, water {2} x {3:F4}, {4} waves, glitter {5} size {6}, fog in the sky {7}, realistic depth {8}",
+                scene.Log.Add(string.Format(CultureInfo.InvariantCulture, "flicker {0}'s look: the sky layer at {1:F4}, water {2} x {3:F4}, {4} waves, glitter {5} size {6}, fog in the sky {7}, realistic depth {8}, real sky {9}, sheen {10}",
                     s.Name, s.Look.SkyGain, s.Look.Body.HasValue ? "#" + ColorUtility.ToHtmlStringRGB(s.Look.Body.Value) : "the preview's", s.Look.BodyScale,
-                    s.Look.Waves == 1 ? "FFT" : "32", s.Look.Glitter, s.Look.GlitterSize, s.Look.SkyFog ? "on" : "off", s.Look.Depth ? "on" : "off"));
+                    s.Look.Waves == 1 ? "FFT" : "32", s.Look.Glitter, s.Look.GlitterSize, s.Look.SkyFog ? "on" : "off", s.Look.Depth ? "on" : "off",
+                    s.Look.RealSky ? "published" : "none", s.Look.Sheen.x <= 0f ? "off" : s.Look.Sheen.x.ToString(CultureInfo.InvariantCulture)));
             }
             scene.OneMirrorFor(s.OneMirror, s.Strength);
             scene.Log.Add("flicker " + s.Name + ": one mirror variant " + s.OneMirror);

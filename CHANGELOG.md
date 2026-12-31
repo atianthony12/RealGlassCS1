@@ -9,6 +9,9 @@ the mod's name in the game.
 
 - **Plain colors** (Interiors tab, and per building in Alt+G): each room in one flat color instead of a
   picture. Off by default.
+- With the Light and Shade mod, *Wave contrast* (Water tab): by day, waves stand out more in the sky's
+  reflection, so a dark sea no longer looks flat away from the sun. 15% by default. Without that mod the slider
+  isn't shown and the water is unchanged.
 - The log notes any frame that takes 250 ms or more: whether a garbage collection or a save ran in it,
   and how long the mod's own work took in it. It helps tell whether a stutter comes from this mod.
 - See-through glass on buildings: the transparent panes some buildings and their sub-buildings have (glass

@@ -385,6 +385,8 @@
   <String key="WaterRealSky.Label">Reflect the sky</String>
 
   <String key="WaterSky.Label">Sky reflection</String>
+  <String key="WaterWaveContrast.Label">Wave contrast</String>
+  <String key="WaterWaveContrast.Tooltip">By day, with Light and Shade's sky.</String>
   <String key="WaterSkySource.Label">Sky in the water</String>
   <String key="WaterSkySource.Tooltip">Cubemap: the theme's or a cubemap mod's, as bright as the live sky.</String>
   <String key="WaterSkySource.Cubemap">Cubemap</String>

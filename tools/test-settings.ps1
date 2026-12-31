@@ -1979,7 +1979,7 @@ $samePicture = @{
     'WaterUnderTheme' = 'on = the theme''s, as 1.1.8 (which never wrote it)'; 'WaterUnderColor' = 'only with WaterUnderTheme off';
     'InteriorsPlain' = 'off = the pictures, as 1.1.8'; 'Profile' = 'names a profile'; 'PickerNextKey' = 'a key';
     'WaterPaintSize' = 'the shore brush'; 'WaterPaintStrength' = 'the shore brush'; 'WaterPaintHardness' = 'the shore brush';
-    'WaterSkySource' = '0 = the live sky, as 1.1.8'
+    'WaterSkySource' = '0 = the live sky, as 1.1.8'; 'WaterWaveContrast' = 'only with Light and Shade''s real sky'
 }
 # New rows that change an old file's picture ON PURPOSE (the author's call, and why).
 $changesOnPurpose = @{

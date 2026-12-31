@@ -62,6 +62,14 @@ namespace RealGlass.Water
         public const float SkyShare = 0.5f;
 
         /// <summary>
+        /// The reflection's contrast from wave to wave while another mod publishes its real sky, apart from
+        /// <see cref="SkyShare"/> (RealGlass/WaterSky's THE SHEEN; 1 = real water's, too strong in the game;
+        /// 0.15 tuned in the game, the author's call, 2026-12-31): Settings.WaterWaveContrast's default. The
+        /// preview draws with it.
+        /// </summary>
+        public const float WaveContrast = 0.15f;
+
+        /// <summary>
         /// How far a reflected ray is followed at most, metres: the reach is the camera's far plane x
         /// 0.9 up to this (the game's far plane is 20-23 km in the author's city). 8 km until
         /// 2026-10-08, faded out from 5.6 km: the author found the night reflection's "render distance

@@ -31,4 +31,14 @@ float3 RGSkyLight(float3 themeLit, float3 d)
     return lerp(themeLit, texCUBElod(_RLSkyLightCube, float4(d, 0.0)).rgb, w);
 }
 
+// The same with the published sky as blurred as ours: its cube read at the mip lod, in its own texels
+// (64 px a face with mips, by that mod's contract; below 0 its sharpest).
+float3 RGSkyLightAt(float3 themeLit, float3 d, float lod)
+{
+    float w = saturate(_RLSkyLightCubeWeight);
+    if (w <= 0.0)
+        return themeLit;
+    return lerp(themeLit, texCUBElod(_RLSkyLightCube, float4(d, max(lod, 0.0))).rgb, w);
+}
+
 #endif

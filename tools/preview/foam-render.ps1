@@ -125,6 +125,14 @@ param(
     # (sky 5%, #020E13 at 40%, the rest as "defaults").
     [ValidateSet("", "defaults", "2.0.1")]
     [string]$FlickerLook = "",
+    # Any other look for them, in -FlickerLook's place (2026-12-31): the "seqlook" line's own arguments -- the
+    # sky layer's share, the water's colour ("#RRGGBB*k", "-" the preview's), FFT waves (0/1), the glitter and
+    # its size, the fog in the sky cube (0/1), realistic depth (0/1), the defaults' share and colour (0/1) --
+    # "0.05 #020E13*0.4 1 0.35 0.5 1 1 0". With a look: -FlickerRealSky, the preview's sky published as another
+    # mod's real sky (a column's rl=1); -FlickerSheen "K" or "off", the waves' contrast (a column's sheen=).
+    [string]$FlickerLookLine = "",
+    [switch]$FlickerRealSky,
+    [string]$FlickerSheen = "",
     [int]$TaaFrames = 48,
     [int]$TaaWarm = 24,
     [double]$Day = 1.0,
@@ -184,7 +192,10 @@ param(
     # 3 P); -OneMirrorPick: H0 / H1's composite adds last frame's light reprojected (1) or this frame's at last
     # frame's coverage (0); -ScreenFog: a stand-in for the game's distance fog on the opaque scene
     # (Editor/PreviewScreenFog.shader); -FlickerOneMirror: the flicker runs' variant. A column's extra om=n
-    # draws its shot as that variant.
+    # draws its shot as that variant; rl=1 publishes the preview's own sky cube as another mod's real sky, at
+    # weight 1 (_RLSkyLightCube: the waves' contrast, WaterSky's THE SHEEN, comes on with it as in the game);
+    # sheen=K that contrast at strength K, with or without a published sky (1 = real water's), sheen=off none
+    # of it; without sheen= the mod's default (WaterOptics.WaveContrast).
     [string]$OneMirrorVariants = "",
     [double]$OneMirrorPick = 1.0,
     [switch]$ScreenFog,
@@ -427,8 +438,11 @@ if ($Flicker -ne "") {
     foreach ($view in $Flicker.Split(',')) {
         $strength = if ($view -like "night*") { $Night } else { $Day }
         $lines.Add(("seq flicker-{0} {0} 443 {1}" -f $view, (N $strength)))
-        if ($FlickerLook -eq "defaults") { $lines.Add("seqlook " + (N $skyShare) + " - 1 0.35 0.5 1 1 1") }
+        if ($FlickerLookLine -ne "") { $lines.Add("seqlook " + $FlickerLookLine) }
+        elseif ($FlickerLook -eq "defaults") { $lines.Add("seqlook " + (N $skyShare) + " - 1 0.35 0.5 1 1 1") }
         elseif ($FlickerLook -eq "2.0.1") { $lines.Add("seqlook 0.05 #020E13*0.4 1 0.35 0.5 1 1 0") }
+        if ($FlickerRealSky) { $lines.Add("seqrealsky 1") }
+        if ($FlickerSheen -ne "") { $lines.Add("seqsheen " + $FlickerSheen) }
         if ($FlickerOneMirror -ne 0) { $lines.Add("seqonemirror " + $FlickerOneMirror) }
     }
 }
@@ -456,6 +470,8 @@ foreach ($view in $rows) {
                     "banktop" { $lines.Add("shotbanktop " + $kv[1]) }
                     "shade" { $lines.Add("shotcloudshade " + $kv[1]) }
                     "om" { $lines.Add("onemirror " + $kv[1]) }
+                    "sheen" { $lines.Add("shotsheen " + $kv[1]) }
+                    "rl" { $lines.Add("shotrealsky " + $kv[1]) }
                     "pan" { $lines.Add("shotpan " + $kv[1]) }
                     "zoom" { $lines.Add("shotzoom " + $kv[1]) }
                     "slide" { $lines.Add("shotslide " + $kv[1]) }

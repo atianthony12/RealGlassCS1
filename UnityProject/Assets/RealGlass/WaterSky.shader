@@ -155,6 +155,17 @@ Shader "RealGlass/WaterSky"
             float4 _RGWaterOneMirror;
             sampler2D _RGWaterStreaked2;
 
+            // THE SHEEN (2026-12-31). The author's report: with the Sky slider low to keep the sea dark, the sea
+            // away from the sun looks like a flat texture -- the slider dims the reflection's level and its
+            // contrast from wave to wave alike. This gives the contrast a strength of its own: a facet that
+            // reflects more than the same water would with every wave averaged away adds that difference. It is
+            // on only while another mod publishes its real sky's light for the water, by that sky's weight
+            // (WaterCommon.cginc's _RLSkyLightCubeWeight; the author's call); without one the pixel is as it
+            // always was. The Sky slider already shows its own share of it, so only the rest is added.
+            // x: the strength, the Wave contrast row (1 = real water's contrast, too strong in the game; 0 =
+            // none). y: 1 = without a published sky too (the preview only; the mod leaves it 0). z, w: unused.
+            float4 _RGWaterSheen;
+
 #if defined(RG_WATER_DEPTH)
             // Realistic depth (the header's REALISTIC DEPTH). The frame as it stood before the water (a
             // copy taken with the depth above).
@@ -311,6 +322,8 @@ Shader "RealGlass/WaterSky"
                 // texture's), and their share of all the ripples' slope.
                 float u;
                 float3 averaged;
+                // All the ripples' slopes, as if every wave were averaged away (THE SHEEN's smooth water).
+                float3 full;
                 float gain = reads.speed + 0.5;
                 if (_RGWaterSkyTail.w > 0.5)
                 {
@@ -320,6 +333,8 @@ Shader "RealGlass/WaterSky"
                     float4 wb = WavesAt(RippleMip(reads.uvB));
                     float ka = 1.0 - reads.blend, kb = reads.blend;
                     averaged = gain * gain * (ka * ka * wa.xyz + kb * kb * wb.yxz + _RGWaterSkyTail.xyz);
+                    float4 coarsest = _RGWaterSkyWaves[11];
+                    full = gain * gain * (ka * ka * coarsest.xyz + kb * kb * coarsest.yxz + _RGWaterSkyTail.xyz);
                     u = lerp(wa.w, wb.w, reads.blend);
                 }
                 else
@@ -330,6 +345,8 @@ Shader "RealGlass/WaterSky"
                     u = saturate((log2(max(texels, 1e-6)) - _RGWaterSkyRipples.x) / max(_RGWaterSkyRipples.y, 0.5));
                     float each = 0.5 * u * max(_RGWaterSkyRipples.w, 0.0);
                     averaged = float3(each, each, 0.0);
+                    float eachFull = 0.5 * max(_RGWaterSkyRipples.w, 0.0);
+                    full = float3(eachFull, eachFull, 0.0);
                 }
 
                 float3 v = SafeNormalize(_WorldSpaceCameraPos - world, float3(0.0, 1.0, 0.0));
@@ -422,10 +439,42 @@ Shader "RealGlass/WaterSky"
                     float covered = step(1e-3, cover.a) * saturate(cover.r / max(cover.a, 1e-3));
                     m = covered * saturate(_RGWaterOneMirror.y);
                 }
-                float4 colour = float4(sky * (a * (1.0 - m)) + glitter, a);
+                float3 light = sky * (a * (1.0 - m));
+                float a2 = a;
+                // THE SHEEN (_RGWaterSheen's comment): the strength beyond what the Sky slider S already shows. None at
+                // Sky 0% (a player who wants no sky on the water gets none), all of it from 5% up.
+                float realSky = saturate(_RLSkyLightCubeWeight);
+                float K = max(_RGWaterSheen.x, 0.0) * max(realSky, saturate(_RGWaterSheen.y));
+                float S = max(_RGWaterSky.x, 0.0);
+                float k = max(K - S, 0.0) * saturate(S * 20.0);
+                if (k > 0.0)
+                {
+                    // The smooth water: the view mirrored on the level, the sky spread by all the slopes (the
+                    // published one too: its cube is 64 px, lod0 is in ours), the rough sea's reflectance.
+                    float3 r0 = float3(-v.x, abs(v.y), -v.z);
+                    float spread0 = 2.0 * sqrt(0.5 * max(full.x + full.y, 0.0));
+                    float lod0 = clamp(log2(max(1.0, spread0 * _RGWaterSky.y * 0.6366198)), 0.0, max(_RGWaterSky.z, 0.0));
+                    float3 sky0 = Finite(RGSkyLightAt(texCUBElod(_RGWaterSkyCube, float4(r0, lod0)).rgb, r0,
+                                                      lod0 - log2(max(_RGWaterSky.y, 1.0) / 64.0)));
+                    float rho0 = RGSeaRho(saturate(v.y));
+                    float3 calm = sky0 * rho0;
+                    float3 facet = sky * reflectance;
+
+                    // The brighter facets' light on top. The layer hides as much more of what is under it as the
+                    // share of the facet's own reflection it adds: nothing is dimmed where no light is added.
+                    float3 more = max(facet - calm, 0.0);
+                    float3 extra = k * more;
+                    float3 lum = float3(0.2126, 0.7152, 0.0722);
+                    float share = saturate(dot(more, lum) / max(dot(facet, lum), 1e-6));
+                    // (Under the city reflection as much less of both: that pass, not this layer, draws its share.)
+                    float aExtra = k * reflectance * share * (1.0 - m);
+                    light = (sky * a + Finite(extra)) * (1.0 - m);
+                    a2 = FiniteAlpha(saturate(a + aExtra));
+                }
+                float4 colour = float4(light + glitter, a2);
 #if defined(RG_WATER_DEPTH)
                 // Under the reflection: light that is reflected is not also let through.
-                colour.rgb += seen * (1.0 - a);
+                colour.rgb += seen * (1.0 - a2);
 #endif
                 return colour;
             }

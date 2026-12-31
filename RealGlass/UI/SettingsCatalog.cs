@@ -2264,6 +2264,21 @@ namespace RealGlass.UI
                 AfterChange = WaterState("sky on the water", () => (Settings.WaterSky.value * 100f).ToString("F0") + "%"),
             });
 
+            // The reflection's contrast from wave to wave apart from the slider above (RealGlass/WaterSky's
+            // THE SHEEN), for Light and Shade's real sky: without that mod there is no row (the author's call,
+            // 2026-12-31).
+            Add(new Row
+            {
+                Kind = RowKind.Percent,
+                Panel = PanelPage.Water,
+                Float = Settings.WaterWaveContrast,
+                DefaultFloat = Settings.Defaults.WaterWaveContrast,
+                Min = 0f, Max = 100f, Step = 5f,
+                Enabled = WaterSkyOn,
+                Shown = () => LightAndShade.On,
+                AfterChange = WaterState("wave contrast on the water", () => (Settings.WaterWaveContrast.value * 100f).ToString("F0") + "%"),
+            });
+
             // Which sky (2026-11-20, a player's ask through the author): the live sky, or the game's own
             // environment map -- the theme's, or the one a cubemap mod (Lumina, Dynamic Cubemaps, Cubemap
             // Replacer) puts in its place -- made as bright as the live sky (Glass/GlassSky's MATCHED MAP).

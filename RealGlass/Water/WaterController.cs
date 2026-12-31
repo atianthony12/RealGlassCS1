@@ -143,7 +143,7 @@ namespace RealGlass.Water
                     ", choppiness " + Pct(Settings.WaterChop) + ")" : " as 32 waves (size " + Pct(Settings.WaterRippleSize) + ", wave size " + Pct(Settings.WaterWaveSize) + ")") : "off") +
                    ", foam " + (On(Settings.WaterFoam) ? Pct(Settings.WaterFoamAmount) + " (shores " + Pct(Settings.WaterFoamShore) + ", fast water " +
                    Pct(Settings.WaterFoamRapids) + ", wave fronts " + Pct(Settings.WaterFoamFronts) + ")" : "off") +
-                   ", real sky " + (On(Settings.WaterRealSky) ? Pct(Settings.WaterSky) + (GameMapSky() ? " of the game's map (matched)" : " of the live sky") + ", sun glitter " + Pct(Settings.WaterGlitter) + " (size " + Pct(Settings.WaterGlitterSize) +
+                   ", real sky " + (On(Settings.WaterRealSky) ? Pct(Settings.WaterSky) + (GameMapSky() ? " of the game's map (matched)" : " of the live sky") + (LightAndShade.On ? ", wave contrast " + Pct(Settings.WaterWaveContrast) : "") + ", sun glitter " + Pct(Settings.WaterGlitter) + " (size " + Pct(Settings.WaterGlitterSize) +
                     "), moon glitter " + Pct(Settings.WaterMoonGlitter) + " (size " + Pct(Settings.WaterMoonGlitterSize) + ")" : "off") +
                    ", city " + (On(Settings.WaterCity) ? Pct(Settings.WaterCityDay) + " day / " + Pct(Settings.WaterCityNight) + " night, waves " +
                    Pct(Settings.WaterCityWaves) + ", streaks " + Pct(Settings.WaterCityStreaks) + ", length " + Pct(Settings.WaterCityLength) : "off") +
@@ -540,7 +540,8 @@ namespace RealGlass.Water
             bool ours = _ripples != null && _ripples.Held;
             double rms = _ripples != null ? _ripples.DecodedRms : WaterOptics.DefaultRippleRms;
             double slope = WaterOptics.RippleSlope(rms, ours ? Value(Settings.WaterRippleStrength, Settings.Defaults.WaterRippleStrength) * _waveGain : 1.0);
-            return _sky.Show(Value(Settings.WaterSky, Settings.Defaults.WaterSky), ShadedRipples(), slope * slope,
+            return _sky.Show(Value(Settings.WaterSky, Settings.Defaults.WaterSky),
+                             LightAndShade.On ? Value(Settings.WaterWaveContrast, Settings.Defaults.WaterWaveContrast) : 0f, ShadedRipples(), slope * slope,
                              ours ? Value(Settings.WaterRippleSize, Settings.Defaults.WaterRippleSize) : 1.0,
                              ours ? Value(Settings.WaterWaveSize, Settings.Defaults.WaterWaveSize) : 1.0, camera.transform.position, camera.farClipPlane,
                              ours ? _ripples.Ocean : null, slope,

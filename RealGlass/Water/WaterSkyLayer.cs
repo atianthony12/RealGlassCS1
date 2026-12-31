@@ -55,6 +55,7 @@ namespace RealGlass.Water
         public const string CubeGlobal = "_RGWaterSkyCube";
 
         private static readonly int IdSky = Shader.PropertyToID("_RGWaterSky");
+        private static readonly int IdSheen = Shader.PropertyToID("_RGWaterSheen");
         private static readonly int IdRipples = Shader.PropertyToID("_RGWaterSkyRipples");
         private static readonly int IdNormal = Shader.PropertyToID("_WaterNormal");
         private static readonly int IdMainTex = Shader.PropertyToID("_MainTex");
@@ -301,6 +302,7 @@ namespace RealGlass.Water
         /// rendered, a failed draw): the caller then keeps our cube on the water instead.
         /// </summary>
         /// <param name="skySlider">The Sky slider (1 = real water).</param>
+        /// <param name="waveContrast">The Wave contrast slider (1 = real water's; the shader's THE SHEEN: only with a published real sky).</param>
         /// <param name="ripples">The ripple texture the water is shaded with (ours or the game's).</param>
         /// <param name="slopeVariance">The ripples' mean square slope as the game shades them, both directions.</param>
         /// <param name="rippleSize">The Ripple size slider (1 = 100%; the game's own ripples: 1).</param>
@@ -312,7 +314,7 @@ namespace RealGlass.Water
         /// <param name="glints">The glitter rows, the sun's and the moon's (a strength of 0 = none, the game's own highlight kept).</param>
         /// <param name="map">"Sky in the water: The game's own": the game's environment map, matched to the live sky's
         /// brightness (Glass/GlassSky's MATCHED MAP); null: the live sky.</param>
-        public bool Show(float skySlider, Texture ripples, double slopeVariance, double rippleSize, double waveSize, Vector3 eye, float far,
+        public bool Show(float skySlider, float waveContrast, Texture ripples, double slopeVariance, double rippleSize, double waveSize, Vector3 eye, float far,
                          WaterSpectrum ocean, double slope, Glints glints, Texture map)
         {
             string why = null;
@@ -362,6 +364,7 @@ namespace RealGlass.Water
             // the game's foam this layer steps aside for has no rain rings.
             _material.SetVector(IdWeather, WaterSurface.DryWeather());
             _material.SetVector(IdSky, new Vector4(Mathf.Max(0f, skySlider), CubeSize, Mathf.Max(0, _sky.Mips - 1), 0f));
+            _material.SetVector(IdSheen, new Vector4(Mathf.Clamp01(waveContrast), 0f, 0f, 0f));
             _material.SetVector(IdRipples, new Vector4((float)start, (float)span, Mathf.Max(1, ripples.width), (float)Math.Max(0.0, slopeVariance)));
             Ocean(ocean, slope);
             Glitter(water, glints);

@@ -384,6 +384,8 @@
   <String key="WaterRealSky.Label">Reflejar el cielo</String>
 
   <String key="WaterSky.Label">Reflejo del cielo</String>
+  <String key="WaterWaveContrast.Label">Contraste de las olas</String>
+  <String key="WaterWaveContrast.Tooltip">De día, con el cielo de Light and Shade.</String>
   <String key="WaterSkySource.Label">Cielo en el agua</String>
   <String key="WaterSkySource.Tooltip">Cubemap: el cielo del tema o de un mod de cubemaps, tan brillante como el cielo en vivo.</String>
   <String key="WaterSkySource.Cubemap">Cubemap</String>

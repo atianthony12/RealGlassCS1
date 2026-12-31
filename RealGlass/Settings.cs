@@ -412,6 +412,12 @@ namespace RealGlass
         public static FloatSetting WaterSky { get; private set; }
 
         /// <summary>
+        /// 0..1: the reflection's contrast from wave to wave (1 = real water's), only with the Light
+        /// and Shade mod and its real sky (RealGlass/WaterSky's THE SHEEN). Part of a profile.
+        /// </summary>
+        public static FloatSetting WaterWaveContrast { get; private set; }
+
+        /// <summary>
         /// The sky the water's per-ripple layer reflects: 0 the live sky (the game's skybox with Volumetric
         /// Weather's clouds), 1 the game's own environment map (the theme's, or a cubemap mod's: Lumina,
         /// Dynamic Cubemaps, Cubemap Replacer) at the live sky's brightness (Glass/GlassSky's MATCHED MAP).
@@ -706,6 +712,8 @@ namespace RealGlass
             /// for 2.0.2 on 2026-11-21 and taken back the next day; 100% from 2026-10-08). A file keeps its own share.
             /// </summary>
             public const float WaterSky = Water.WaterOptics.SkyShare;
+            /// <summary>15% (Water.WaterOptics.WaveContrast; the author's call, 2026-12-31).</summary>
+            public const float WaterWaveContrast = Water.WaterOptics.WaveContrast;
             /// <summary>The live sky (2026-11-20: the game's own map is an option, for the cubemap mods).</summary>
             public const int WaterSkySource = 0;
             public const bool WaterCity = true;
@@ -926,6 +934,7 @@ namespace RealGlass
                 WaterPaintHardness = new FloatSetting("WaterPaintHardness", Defaults.WaterPaintHardness);
                 WaterRealSky = new BoolSetting("WaterRealSky", Defaults.WaterRealSky);
                 WaterSky = new FloatSetting("WaterSky", Defaults.WaterSky);
+                WaterWaveContrast = new FloatSetting("WaterWaveContrast", Defaults.WaterWaveContrast);
                 WaterSkySource = new IntSetting("WaterSkySource", Defaults.WaterSkySource);
                 WaterGlitter = new FloatSetting("WaterGlitter", Defaults.WaterGlitter);
                 WaterGlitterSize = new FloatSetting("WaterGlitterSize", Defaults.WaterGlitterSize);

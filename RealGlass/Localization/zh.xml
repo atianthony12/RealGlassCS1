@@ -369,6 +369,8 @@
   <String key="WaterRealSky.Label">反射天空</String>
 
   <String key="WaterSky.Label">天空反射</String>
+  <String key="WaterWaveContrast.Label">波浪对比度</String>
+  <String key="WaterWaveContrast.Tooltip">仅在白天，使用 Light and Shade 的天空时生效。</String>
   <String key="WaterSkySource.Label">水中的天空</String>
   <String key="WaterSkySource.Tooltip">立方体贴图：主题的天空或立方体贴图模组的天空，亮度与实时天空一致。</String>
   <String key="WaterSkySource.Cubemap">立方体贴图</String>
