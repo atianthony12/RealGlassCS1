@@ -24,6 +24,10 @@
 #   ... -Views "undertop,underbridge,overbridge" -UnderColumns "today:60:0:1,60:0:1"   at the waterline: 40 cm
 #                             under looking 12 deg up at the town, 5 cm under / over by the bridge (only the
 #                             camera over the water gets the near plane's waterline across the frame)
+#   ... -LaterDepth -Views "underlook,underzenith,undertop,underbridge,overbridge" -UnderColumns "60:0:1"
+#                             another mod's haze by the depth texture over each under column (2026-12-31,
+#                             Editor/PreviewLaterDepth.shader), twice: before (the scene's depth still there:
+#                             the city's outlines over the water) and after (WaterUnderDepth's)
 #   ... -Later 3              also the foam this many seconds later (the motion; 0: no such column)
 #   ... -Amount 1 -Shore 1 -Fast 1 -Front 1     the foam's amount and each source's share (1 = the model's)
 #   ... -Sources              a last column: each source's amount as a colour (red shore, green fast, blue fronts)
@@ -141,6 +145,8 @@ param(
     # The "today:" under columns read a depth that is at the near plane everywhere: what the author's game
     # showed on 2026-10-30 (the pass read the global depth texture late in the frame), for the comparison.
     [switch]$UnderTodayNear,
+    # Another mod's haze by the depth texture over each under column, before and after WaterUnderDepth.
+    [switch]$LaterDepth,
     # The water's surface in the depth texture after it (1, the mod's since 2026-10-28; 0 as before), and
     # stand-ins for the game's fog and Volumetric Weather's clouds, which read that texture (-Fog).
     [int]$WaterDepth = 1,
@@ -285,8 +291,13 @@ if ($UnderColumns -ne "") {
             $(if ($veil -gt 0.0) { (", veil x{0}" -f $veil) } else { "" }) }
         if ($today -and $vis -ge 0.0) { $label = "today: " + $label }
         elseif ($vis -ge 0.0) { $label = "new surface from below: " + $label }
-        $columns.Add(@{ Foam = 1; Seconds = 443.0; Mode = 1; Gain = $skyShare; Body = "#0E222B"; Waves = 1; Glitter = 0.35; GlitterSize = 0.5;
-                        Corridor = -1.0; Under = $vis; Caustics = $caustics; Shafts = $shafts; VeilGain = $veil; UnderToday = $today; Label = $label })
+        $under = @{ Foam = 1; Seconds = 443.0; Mode = 1; Gain = $skyShare; Body = "#0E222B"; Waves = 1; Glitter = 0.35; GlitterSize = 0.5;
+                    Corridor = -1.0; Under = $vis; Caustics = $caustics; Shafts = $shafts; VeilGain = $veil; UnderToday = $today }
+        if ($LaterDepth) {
+            $columns.Add(($under + @{ LaterDepth = 1; Label = "before, another mod's haze after it: " + $label }))
+            $columns.Add(($under + @{ LaterDepth = 2; Label = "after, another mod's haze after it: " + $label }))
+        }
+        else { $columns.Add(($under + @{ Label = $label })) }
     }
 }
 elseif ($DepthColumns -ne "") {
@@ -425,6 +436,7 @@ foreach ($view in $rows) {
         if ($col.ContainsKey("Corridor")) { $sky += " " + (N $col.Corridor) }
         if ($col.ContainsKey("Under")) { $sky += " {0} {1} {2} {3} {4}" -f (N $col.Under), (N $col.Caustics), (N $col.Shafts), (N $col.VeilGain), $(if ($col.UnderToday) { "1" } else { "0" }) }
         $lines.Add(("shot {0}_{1} {0} {2} {3} {4}" -f $view, $c, $col.Foam, (N $col.Seconds), (N $strength)) + $sky)
+        if ($col.LaterDepth) { $lines.Add("laterdepth " + $col.LaterDepth) }
         if ($col.SkyFog) { $lines.Add("skyfog 1") }
         if ($col.Map) { $lines.Add("map 1") }
         if ($col.Defaults) { $lines.Add("defaults 1") }

@@ -45,6 +45,10 @@ namespace RealGlass.Water
     ///   editor (Direct3D 11, OpenGL Core; legacy deferred, four cascades): the shadowed and the sunlit
     ///   point told apart from a later camera pass, the frame byte for byte the same with the capture.
     ///   Not on Metal (not probed there): the sun's light then reaches all the water.
+    /// - THE DEPTH IT SHOWS (2026-12-31, the author's report: the buildings' silhouettes over the water):
+    ///   the passes after this one that go by the depth texture -- another mod's haze, tone or sun -- still
+    ///   read the dry city there. The buffer ends by writing how far this picture sees and binding that as
+    ///   _CameraDepthTexture for the rest of the frame (<see cref="WaterUnderDepth"/>; not on Metal).
     /// </remarks>
     public sealed class WaterUnder
     {
@@ -92,12 +96,17 @@ namespace RealGlass.Water
         private readonly CommandBuffer _depthBuffer;
         private readonly CommandBuffer _shadowBuffer;
         private readonly RenderTexture _shadowData;
+        private readonly WaterUnderDepth _shown;
+        // Whether _buffer holds the pass as it is to be drawn: recorded again when the depth shown has
+        // another texture (a buffer keeps the one it was recorded with).
+        private bool _recorded;
         private Camera _camera;
         private Light _sun;
         private bool _addedDepth;
         private bool _loggedOnce;
         private string _shaftState = "";
         private string _skyState = "";
+        private string _shownState = "";
 
         private WaterUnder(Shader shader)
         {
@@ -110,12 +119,7 @@ namespace RealGlass.Water
             _depthBuffer.GetTemporaryRT(IdDepth, -1, -1, 0, FilterMode.Point, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear);
             _depthBuffer.Blit(BuiltinRenderTextureType.CameraTarget, IdDepth, _material, PassSceneDepth);
             _buffer = new CommandBuffer { name = "RealGlass under the water" };
-            _buffer.GetTemporaryRT(IdFrame, -1, -1, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf);
-            _buffer.Blit(BuiltinRenderTextureType.CameraTarget, IdFrame);
-            _buffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
-            _buffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 0);
-            _buffer.ReleaseTemporaryRT(IdFrame);
-            _buffer.ReleaseTemporaryRT(IdDepth);
+            _shown = new WaterUnderDepth(_material, _cube);
 
             // Zeros until the sun's first capture: no cascade holds any point (their radii 0), all sunlit.
             _shadowData = new RenderTexture(24, 1, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear)
@@ -131,6 +135,24 @@ namespace RealGlass.Water
             _shadowBuffer = new CommandBuffer { name = "RealGlass the sun's shadow map for the water" };
             _shadowBuffer.SetGlobalTexture(IdShadow, new RenderTargetIdentifier(BuiltinRenderTextureType.CurrentActive));
             _shadowBuffer.Blit(BuiltinRenderTextureType.CurrentActive, _shadowData, _capture, PassShadowData);
+        }
+
+        /// <summary>
+        /// The buffer before the image effects: a copy of the frame, the pass over it, then the depth it
+        /// shows (none without its texture: the pass alone). The scene's depth is let go last: both read it.
+        /// </summary>
+        private void Record()
+        {
+            _buffer.Clear();
+            _buffer.GetTemporaryRT(IdFrame, -1, -1, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf);
+            _buffer.Blit(BuiltinRenderTextureType.CameraTarget, IdFrame);
+            _buffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            _buffer.DrawMesh(_cube, Matrix4x4.identity, _material, 0, 0);
+            _buffer.ReleaseTemporaryRT(IdFrame);
+            _shown.Append(_buffer);
+            _buffer.ReleaseTemporaryRT(IdDepth);
+            _recorded = true;
+            ShownState();
         }
 
         /// <summary>Null when the shader is missing or unsupported here (logged by ShaderBundle): no view from under the water.</summary>
@@ -186,9 +208,10 @@ namespace RealGlass.Water
         /// <param name="sun">The sun's Light (the game's main light, which casts the shadows).</param>
         /// <param name="sunColour">The sun's light (linear: colour x intensity; black while its Light is off).</param>
         /// <param name="sky">The sky on the water, when it draws this frame (its live cube and its ripples' averaging), else null.</param>
+        /// <param name="merged">The depth the later passes read above the water (<see cref="WaterCityReflection.MergedDepth"/>), or null: the scene's.</param>
         /// <param name="describe">The settings, for the first line in the log.</param>
         public void Show(Camera camera, float level, double[] vectors, float caustics, Texture ripples, bool shafts, Light sun, Color sunColour,
-                         WaterSkyLayer sky, string describe)
+                         WaterSkyLayer sky, Texture merged, string describe)
         {
             if (camera != _camera)
             {
@@ -212,6 +235,11 @@ namespace RealGlass.Water
                 camera.depthTextureMode |= DepthTextureMode.Depth;
                 _addedDepth = true;
             }
+
+            // Recorded in place, never taken off and put back: its turn among the camera's buffers stays.
+            if (_shown.Attach(camera) || !_recorded)
+                Record();
+            _shown.Set((float)vectors[1], merged);
 
             bool shadowed = Shafts(shafts, sun);
 
@@ -254,6 +282,25 @@ namespace RealGlass.Water
                 return;
             _skyState = state;
             Log.Msg("water: the surface from below shows " + state);
+        }
+
+        /// <summary>One line when what the passes after this one read as the depth changes: the water's, or why not.</summary>
+        private void ShownState()
+        {
+            RenderTexture depth = _shown.Texture;
+            string state;
+            if (depth != null)
+                state = "read the water's depth, not the dry city's beyond it (" + depth.width + " x " + depth.height +
+                        (_shown.RefusedWidth > 0 ? "; the render's " + _shown.RefusedWidth + " x " + _shown.RefusedHeight + " could not be made)" : ")");
+            else
+                state = "keep the scene's own depth (" +
+                        (!WaterUnderDepth.Enabled ? "not on " + SystemInfo.graphicsDeviceType
+                         : !_shown.Supported ? "the shader has no pass for the water's"
+                         : "a texture for the water's could not be made") + ")";
+            if (state == _shownState)
+                return;
+            _shownState = state;
+            Log.Msg("water: under the water, the passes after it " + state);
         }
 
         /// <summary>
@@ -313,6 +360,9 @@ namespace RealGlass.Water
         public void Detach(bool othersWantDepth)
         {
             ReleaseSun();
+            // Its texture goes with it (32 bits a pixel of the render); the buffer is recorded again at the next dive.
+            _shown.Detach();
+            _recorded = false;
             if (_camera == null)
                 return;
 

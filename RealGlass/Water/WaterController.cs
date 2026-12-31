@@ -492,7 +492,7 @@ namespace RealGlass.Water
                                                        new double[] { toSun.x, toSun.y, toSun.z }, new double[] { sun.r, sun.g, sun.b },
                                                        new double[] { sky.r, sky.g, sky.b });
             _under.Show(camera, level, optics, Value(Settings.WaterUnderCaustics, Settings.Defaults.WaterUnderCaustics), ShadedRipples(),
-                        true, sunLight, sun, skyLayer ? _sky : null, DescribeUnder());
+                        true, sunLight, sun, skyLayer ? _sky : null, _city != null ? _city.MergedDepth : null, DescribeUnder());
         }
 
         /// <summary>The glass or the city reflection still read the depth texture.</summary>

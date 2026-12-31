@@ -89,6 +89,9 @@ public static partial class FoamPreview
         // The view from under the water as it stood at affebf9 (Editor/PreviewUnderToday.shader), for the
         // surface from below redone 2026-10-30.
         public bool UnderToday;
+        // "laterdepth n" (foam-render -LaterDepth, 2026-12-31): another mod's haze by the depth texture over the
+        // shot; 1 = with the scene's depth still there under the water (before), 2 = the mod's as it is; 0 none.
+        public int LaterDepth;
         // The game's fog over the sky in the water's cube (GlassUtil's SkyFog, as WaterSkyLayer since
         // 2026-10-30; false: the bare skybox, as before).
         public bool SkyFog;
@@ -285,6 +288,13 @@ public static partial class FoamPreview
         public CommandBuffer UnderBuffer, UnderDepthBuffer, UnderTodayBuffer, ShadowGrab;
         // The under buffer on the camera (null: none).
         public CommandBuffer UnderOn;
+        // The depth the under pass hands to the passes after it (the mod's), its buffer recorded again, the
+        // depth its pixels in the air keep; the haze that reads it, while it is on the camera.
+        public WaterUnderDepth UnderShown;
+        public Action RecordUnder;
+        public RenderTexture Merged;
+        public CommandBuffer LaterHaze;
+        public bool LaterOn;
         public GameObject Bridge;
         public Camera Capture;
         public RenderTexture SkyCube;
@@ -626,14 +636,27 @@ public static partial class FoamPreview
             Bridge.SetActive(view);
             Under.SetFloat("_RGUnderDebug", shot.Shafts > 1.5f ? 1f : 0f);
             UnderToday.SetFloat("_RGUnderDebug", shot.Shafts > 1.5f ? 1f : 0f);
+            if (LaterOn != (shot.LaterDepth != 0))
+            {
+                LaterOn = shot.LaterDepth != 0;
+                if (LaterOn)
+                    Camera.AddCommandBuffer(CameraEvent.AfterImageEffects, LaterHaze);
+                else
+                    Camera.RemoveCommandBuffer(CameraEvent.AfterImageEffects, LaterHaze);
+            }
             if (!on)
                 return;
+
+            WaterUnderDepth.Enabled = WaterSurfaceMask.MergesDepth && shot.LaterDepth != 1;
+            if (UnderShown.Attach(Camera))
+                RecordUnder();
 
             Reflection.SetVector("_RGWaterGeom", new Vector4(SeaLevel, 0f, shot.SkyGain, 1f));
             Vector3 toSun = -Sun.transform.forward;
             Color sunLight = Sun.color.linear * Sun.intensity;
             UnderOptics(shot.UnderToday ? UnderToday : Under, Mathf.Max(shot.Under, 1f), shot.Caustics, shot.Shafts, shot.VeilGain, toSun, sunLight,
                         RenderSettings.ambientSkyColor.linear, SeaLevel, Log);
+            UnderShown.Set(Under.GetVector("_RGUnderC").y, Merged);
         }
 
         public void ShowFoam(bool on, bool sources)
@@ -771,6 +794,8 @@ public static partial class FoamPreview
                     shots[shots.Count - 1].UnderColour = new Color(WaterPreview.F(p[1]), WaterPreview.F(p[2]), WaterPreview.F(p[3]), 1f);
                 else if (p[0] == "ownunder" && shots.Count > 0)
                     shots[shots.Count - 1].OwnUnder = new Color(WaterPreview.F(p[1]), WaterPreview.F(p[2]), WaterPreview.F(p[3]), 1f);
+                else if (p[0] == "laterdepth" && shots.Count > 0)
+                    shots[shots.Count - 1].LaterDepth = int.Parse(p[1], CultureInfo.InvariantCulture);
                 else if (p[0] == "masks" && shots.Count > 0)
                     shots[shots.Count - 1].Masks = p[1] != "0";
                 else if (p[0] == "gamewatercheck")
@@ -1166,12 +1191,25 @@ public static partial class FoamPreview
             shadowGrab.Blit(BuiltinRenderTextureType.CurrentActive, shadowData, new Material(underShader), 1);
             var underBuffer = new CommandBuffer { name = "RealGlass under the water (preview)" };
             int underFrame = Shader.PropertyToID("_RGUnderFrame");
-            underBuffer.GetTemporaryRT(underFrame, -1, -1, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf);
-            underBuffer.Blit(BuiltinRenderTextureType.CameraTarget, underFrame);
-            underBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
-            underBuffer.DrawMesh(cube, Matrix4x4.identity, under, 0, 0);
-            underBuffer.ReleaseTemporaryRT(underFrame);
-            underBuffer.ReleaseTemporaryRT(underDepth);
+            // Its tail the mod's own (WaterUnderDepth): the depth the picture shows, bound for the passes after
+            // it; recorded again when its texture changes (Scene.UnderFor), as WaterUnder.Record.
+            var underShown = new WaterUnderDepth(under, cube);
+            Action recordUnder = () =>
+            {
+                underBuffer.Clear();
+                underBuffer.GetTemporaryRT(underFrame, -1, -1, 0, FilterMode.Bilinear, RenderTextureFormat.ARGBHalf);
+                underBuffer.Blit(BuiltinRenderTextureType.CameraTarget, underFrame);
+                underBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+                underBuffer.DrawMesh(cube, Matrix4x4.identity, under, 0, 0);
+                underBuffer.ReleaseTemporaryRT(underFrame);
+                underShown.Append(underBuffer);
+                underBuffer.ReleaseTemporaryRT(underDepth);
+            };
+            recordUnder();
+            // "laterdepth" (foam-render -LaterDepth): another mod's haze by distance, after the image effects,
+            // by whatever depth is bound by then.
+            var laterHaze = new CommandBuffer { name = "another mod's haze by the depth texture (preview stand-in)" };
+            laterHaze.DrawMesh(cube, Matrix4x4.identity, new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Editor/PreviewLaterDepth.shader")), 0, 1);
             // The same as it stood at affebf9, before the surface from below was redone.
             Shader underTodayShader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Editor/PreviewUnderToday.shader");
             log.Add("under (today) shader " + (underTodayShader != null ? underTodayShader.name + " supported=" + underTodayShader.isSupported : "MISSING"));
@@ -1195,6 +1233,7 @@ public static partial class FoamPreview
             var scene = new Scene
             {
                 Under = under, UnderBuffer = underBuffer, UnderDepthBuffer = underDepthBuffer, UnderToday = underToday, UnderTodayBuffer = underTodayBuffer, ShadowGrab = shadowGrab, Bridge = bridge,
+                UnderShown = underShown, RecordUnder = recordUnder, LaterHaze = laterHaze, Merged = waterDepth ? mergedDepth : null,
                 Coast = coast, Camera = camera, CameraObject = cameraObject, Target = target, Sun = sun, Skybox = skybox, Water = water,
                 Foam = foamMaterial, Reflection = reflection, Surface = surface, Sky = skyMaterial, Capture = capture, SkyCube = skyCube, Towers = towers,
                 CubeFog = cubeFog, Ground = groundMaterial, Beds = beds,

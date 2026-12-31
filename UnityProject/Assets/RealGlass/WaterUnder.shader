@@ -43,6 +43,11 @@
 //             steeper down (VeilBelow). The sun through the waves: Walter, Marschner, Li & Torrance 2007's
 //             microfacet transmission on the same slopes, where the shadow map lets its light reach the
 //             surface.
+//   THE DEPTH IT SHOWS (2026-12-31, the author's report: the buildings' silhouettes over the water)
+//             the passes after this one that go by the depth texture (another mod's haze by distance, its
+//             tone for what is not sky, its sun on the sky alone) still read the dry city there: pass 3
+//             writes the depth this picture shows, bound in its place for the rest of the frame.
+// The passes: 0 the picture; 1 the sun's cascades; 2 the scene's depth, copied; 3 the depth it shows.
 Shader "RealGlass/WaterUnder"
 {
     // Gray: no slope, until the mod binds the ripple texture the water is shaded with.
@@ -622,6 +627,89 @@ Shader "RealGlass/WaterUnder"
             {
                 float raw = SAMPLE_DEPTH_TEXTURE_LOD(_CameraDepthTexture, float4(i.uv, 0.0, 0.0));
                 return float4(raw, 0.0, 0.0, 1.0);
+            }
+            ENDCG
+        }
+
+        // 3 SHOWN DEPTH (after pass 0, on the same cube, into a texture of its own that is bound as
+        // _CameraDepthTexture for the rest of the frame: WaterUnderDepth.cs): how far pass 0's picture sees
+        // at each pixel, raw as the camera's depth texture. Under the water that is the end of the ray's way
+        // in it -- the surface, what lies in the water -- and never past where the murk has closed over
+        // whatever is behind: no pixel there is sky, none holds the dry city. A pixel in the air (the eye
+        // over the level, its near plane dipping in) keeps the depth it had.
+        Pass
+        {
+            ZWrite Off
+            ZTest Always
+            Cull Off
+            Blend Off
+
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            #include "Finite.cginc"
+
+            // The scene before the water (pass 2), as pass 0 reads it.
+            UNITY_DECLARE_DEPTH_TEXTURE(_RGUnderDepth);
+            // The depth the later passes read above the water (the scene's with the water's surface in it:
+            // WaterSurfaceMask's), handed over by the mod: the global one is not to be trusted this late.
+            UNITY_DECLARE_DEPTH_TEXTURE(_RGUnderKept);
+            // x: the water's level (m), as pass 0's.
+            float4 _RGUnder;
+            // x: how far into the water the depth goes (m along the ray); y: 1 = _RGUnderKept is there
+            // (0: a pixel in the air keeps the scene's).
+            float4 _RGUnderShown;
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float3 dir : TEXCOORD0;
+                float4 screen : TEXCOORD1;
+            };
+
+            // Pass 0's vertex program, and below its ray: both must stay as they are there, or the depth
+            // is not the picture's.
+            v2f vert(float4 vertex : POSITION)
+            {
+                v2f o;
+                float3 world = _WorldSpaceCameraPos + vertex.xyz * 500.0;
+                o.pos = mul(UNITY_MATRIX_VP, float4(world, 1.0));
+                #if defined(UNITY_REVERSED_Z)
+                o.pos.z = 1.0e-6 * o.pos.w;
+                #else
+                o.pos.z = 0.999999 * o.pos.w;
+                #endif
+                o.dir = vertex.xyz;
+                o.screen = ComputeScreenPos(o.pos);
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target
+            {
+                float2 uv = i.screen.xy / i.screen.w;
+                float3 d = SafeNormalize(i.dir, float3(0.0, 0.0, 1.0));
+                float3 forward = -UNITY_MATRIX_V[2].xyz;
+                float along = max(dot(d, forward), 1e-4);
+                float level = _RGUnder.x;
+                float3 cam = _WorldSpaceCameraPos;
+                float start = cam.y < level ? 0.0 : _ProjectionParams.y / along;
+                float3 p0 = cam + d * start;
+
+                float raw = SAMPLE_DEPTH_TEXTURE_LOD(_RGUnderDepth, float4(uv, 0.0, 0.0));
+                float eye = LinearEyeDepth(raw);
+                float tScene = eye >= 0.999 * _ProjectionParams.z ? 1.0e6 : eye / along;
+                float tSurface = d.y > 1e-5 ? (level - cam.y) / d.y : 1.0e6;
+                float path = max(min(min(tSurface, tScene), 1.0e6) - start, 0.0);
+
+                // Short of the far plane, so that no test takes it for the sky.
+                float shown = FiniteIn(along * (start + min(path, _RGUnderShown.x)), _ProjectionParams.y, 0.999 * _ProjectionParams.z);
+                float kept = SAMPLE_DEPTH_TEXTURE_LOD(_RGUnderKept, float4(uv, 0.0, 0.0));
+                float air = _RGUnderShown.y > 0.5 ? kept : raw;
+                // LinearEyeDepth inverted: the raw value of the eye depth shown (either convention).
+                float under = (1.0 / shown - _ZBufferParams.w) / _ZBufferParams.z;
+                return float4(p0.y < level ? under : air, 0.0, 0.0, 1.0);
             }
             ENDCG
         }

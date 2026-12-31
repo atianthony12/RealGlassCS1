@@ -171,6 +171,12 @@ namespace RealGlass.Water
             get { return _camera != null && !_surfaceFailed ? _surface.SceneDepth : null; }
         }
 
+        /// <summary>The scene's depth with the water's surface in it, as the passes after the water read it, while attached (null on Metal).</summary>
+        public RenderTexture MergedDepth
+        {
+            get { return _camera != null && !_surfaceFailed ? _surface.MergedDepth : null; }
+        }
+
         /// <summary>The frame before the forward water (the realistic depth's seabed), while attached and asked for.</summary>
         public RenderTexture BedFrame
         {
