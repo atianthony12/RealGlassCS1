@@ -9,6 +9,9 @@
 [b]Glass and water[/b]
 [list]
 [*]Foam rolls toward the beach and drifts back out with the receding water. Older foam lingers between waves.
+[*]Reflections in the water now reach the sides of the screen, continue for towers cut off at the top, and no longer leave a pale band in fog.
+[*]With a mod that adds haze, the city's outlines no longer show through underwater (Windows and Linux).
+[*]With the Light and Shade mod, a new [i]Wave contrast[/i] slider makes the waves stand out more by day.
 [*]See-through panes on buildings and sub-buildings now reflect the sky and the city up close.
 [*]Glass reflections settle when you stop moving the camera with TAA on.
 [*]Distant buildings keep their glass, and changes to [i]Glass on LOD[/i] show up sooner.
